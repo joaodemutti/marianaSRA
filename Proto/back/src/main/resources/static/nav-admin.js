@@ -1,7 +1,8 @@
 const ADMIN_NAV_ITEMS = [
     { href: "index.html", label: "Novo registro" },
     { href: "relatorio.html", label: "Relatório" },
-    { href: "importacao.html", label: "Importar Alunos" }
+    { href: "importacao.html", label: "Importar Alunos" },
+    { href: "backup.html", label: "Backup" }
 ];
 
 function renderizarNavAdmin() {

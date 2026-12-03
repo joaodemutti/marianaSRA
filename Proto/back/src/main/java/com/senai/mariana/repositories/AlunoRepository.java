@@ -15,6 +15,9 @@ public interface AlunoRepository extends JpaRepository<Aluno, Integer> {
 
     Optional<Aluno> findByCodigoCarteirinha(String codigoCarteirinha);
 
+    @Query("SELECT MAX(a.id) FROM Aluno a")
+    Integer findMaxId();
+
     List<Aluno> findByNomeIgnoreCase(String nome);
 
     @Query("SELECT a FROM Aluno a JOIN FETCH a.turma ORDER BY a.nome ASC")

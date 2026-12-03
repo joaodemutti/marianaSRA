@@ -18,7 +18,7 @@
                 <div>
                     <p class="eyebrow">Área administrativa</p>
                     <h2>Importar planilha de alunos</h2>
-                    <p class="relatorio-ajuda">Envie um arquivo .xlsx, .xls ou .csv com as colunas: Nº de Matrícula, Nome, CPF, Tipo de Curso, Curso e Turma.</p>
+                    <p class="relatorio-ajuda">Envie um arquivo .xlsx, .xls ou .csv com as colunas: Nº de Matrícula, Nome, CPF, Tipo de Curso, Curso e Turma. A planilha da tela "Backup" também pode ser importada aqui para restaurar alunos, carteirinhas e registros.</p>
                 </div>
             </div>
 
@@ -26,6 +26,11 @@
                 <div class="input-group">
                     <label for="arquivo-planilha">Planilha de alunos:</label>
                     <input type="file" id="arquivo-planilha" name="file" accept=".xlsx,.xls,.csv" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="senha-planilha">Senha da planilha (só se ela for protegida; em branco usa a senha de backup configurada):</label>
+                    <input type="password" id="senha-planilha" name="senha" autocomplete="off">
                 </div>
 
                 <div class="importacao-acoes">

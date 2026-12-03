@@ -137,6 +137,8 @@ formImportacao.addEventListener("submit", async (event) => {
 
     const formData = new FormData();
     formData.append("file", arquivo);
+    const senhaPlanilha = document.querySelector("#senha-planilha");
+    if (senhaPlanilha && senhaPlanilha.value) formData.append("senha", senhaPlanilha.value);
 
     btnImportar.disabled = true;
     btnImportar.textContent = "Importando...";
@@ -162,7 +164,11 @@ formImportacao.addEventListener("submit", async (event) => {
         resumoImportacao.hidden = false;
 
         renderizarErros(dados.erros);
-        exibirFeedback("Importação concluída com sucesso.", "sucesso");
+        const registrosRestaurados = dados.registrosInseridos ?? 0;
+        const registrosExistentes = dados.registrosExistentes ?? 0;
+        exibirFeedback(registrosRestaurados || registrosExistentes
+            ? `Importação concluída. Registros de ponto: ${registrosRestaurados} restaurados, ${registrosExistentes} já existiam.`
+            : "Importação concluída com sucesso.", "sucesso");
         formImportacao.reset();
         await carregarDados();
     } catch (error) {

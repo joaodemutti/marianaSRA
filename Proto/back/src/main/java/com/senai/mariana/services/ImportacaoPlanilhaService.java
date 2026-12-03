@@ -1,26 +1,40 @@
 package com.senai.mariana.services;
 
 import com.senai.mariana.models.Aluno;
+import com.senai.mariana.models.RegistroAtraso;
 import com.senai.mariana.models.Turma;
 import com.senai.mariana.repositories.AlunoRepository;
+import com.senai.mariana.repositories.RegistroAtrasoRepository;
 import com.senai.mariana.repositories.TurmaRepository;
+import org.apache.poi.EncryptedDocumentException;
 import org.apache.poi.ss.usermodel.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 /**
  * Serviço responsável por importar alunos e turmas a partir de planilhas (.xlsx, .xls ou .csv).
  * Colunas esperadas: Nº de Matrícula, Nome, CPF, Tipo de Curso, Curso, Turma.
+ * Opcional: Código da Carteirinha (restaura o vínculo do QR Code).
+ *
+ * Também aceita o arquivo de backup do próprio sistema (abas "Alunos" e
+ * "Registros", inclusive protegido por senha): os registros de ponto que
+ * ainda não existem são inseridos, os que já existem são ignorados.
  *
  * A importação é idempotente: importar a mesma planilha de novo não cria nem
  * altera nada (os alunos aparecem como "sem alterações"). Os alunos são
@@ -30,24 +44,43 @@ import java.util.*;
 @Service
 public class ImportacaoPlanilhaService {
 
+    private static final int TAMANHO_MAXIMO_CODIGO_CARTEIRINHA = 64;
+
     private final TurmaRepository turmaRepository;
     private final AlunoRepository alunoRepository;
+    private final RegistroAtrasoRepository registroRepository;
+    /** Senha dos backups (BACKUP_SENHA_ARQUIVO), usada quando a tela não informa outra. */
+    private final String senhaBackup;
 
-    public ImportacaoPlanilhaService(TurmaRepository turmaRepository, AlunoRepository alunoRepository) {
+    public ImportacaoPlanilhaService(TurmaRepository turmaRepository, AlunoRepository alunoRepository,
+                                     RegistroAtrasoRepository registroRepository,
+                                     @Value("${backup.senha-arquivo:}") String senhaBackup) {
         this.turmaRepository = turmaRepository;
         this.alunoRepository = alunoRepository;
+        this.registroRepository = registroRepository;
+        this.senhaBackup = senhaBackup;
+    }
+
+    /** Abas lidas da planilha: alunos (obrigatória) e registros (só no arquivo de backup). */
+    private record Planilha(List<List<String>> alunos, List<List<String>> registros) {
     }
 
     @Transactional
     public Map<String, Object> importar(MultipartFile arquivo) throws IOException {
+        return importar(arquivo, null);
+    }
+
+    @Transactional
+    public Map<String, Object> importar(MultipartFile arquivo, String senhaArquivo) throws IOException {
         if (arquivo == null || arquivo.isEmpty()) {
             throw new IllegalArgumentException("Nenhum arquivo foi enviado.");
         }
 
         String nomeArquivo = Optional.ofNullable(arquivo.getOriginalFilename()).orElse("").toLowerCase(Locale.ROOT);
-        List<List<String>> linhas = nomeArquivo.endsWith(".csv")
-                ? lerCsv(arquivo.getInputStream())
-                : lerExcel(arquivo.getInputStream());
+        Planilha planilha = nomeArquivo.endsWith(".csv")
+                ? new Planilha(lerCsv(arquivo.getInputStream()), null)
+                : lerExcel(arquivo.getBytes(), senhaArquivo);
+        List<List<String>> linhas = planilha.alunos();
 
         if (linhas.isEmpty()) {
             throw new IllegalArgumentException("A planilha está vazia.");
@@ -77,6 +110,7 @@ public class ImportacaoPlanilhaService {
             String tipoCurso = valorColuna(linha, indices.get("tipoCurso"));
             String curso = valorColuna(linha, indices.get("curso"));
             String codigoTurma = valorColuna(linha, indices.get("turma"));
+            String codigoCarteirinha = valorColuna(linha, indices.get("carteirinha"));
 
             if (matricula.isEmpty() && nome.isEmpty() && cpfRaw.isEmpty()
                     && tipoCurso.isEmpty() && curso.isEmpty() && codigoTurma.isEmpty()) {
@@ -127,23 +161,45 @@ public class ImportacaoPlanilhaService {
             }
 
             Aluno aluno = porCpf.or(() -> porMatricula).orElse(null);
+
+            // Código da carteirinha (backup): vazio não mexe no vínculo atual.
+            String codigoParaVincular = null;
+            if (!codigoCarteirinha.isEmpty()) {
+                Optional<Aluno> dono = codigoCarteirinha.length() > TAMANHO_MAXIMO_CODIGO_CARTEIRINHA
+                        ? Optional.empty() : alunoRepository.findByCodigoCarteirinha(codigoCarteirinha);
+                if (codigoCarteirinha.length() > TAMANHO_MAXIMO_CODIGO_CARTEIRINHA) {
+                    erros.add(criarErro(numeroLinha, "Código da carteirinha muito longo; vínculo não restaurado."));
+                } else if (dono.isPresent() && (aluno == null || !dono.get().getId().equals(aluno.getId()))) {
+                    erros.add(criarErro(numeroLinha, "Código da carteirinha já pertence a "
+                            + dono.get().getNome() + "; vínculo não restaurado."));
+                } else {
+                    codigoParaVincular = codigoCarteirinha;
+                }
+            }
+
             if (aluno == null) {
-                alunoRepository.save(new Aluno(matricula, nome, cpf, turma));
+                Aluno novo = new Aluno(matricula, nome, cpf, turma);
+                novo.setCodigoCarteirinha(codigoParaVincular);
+                alunoRepository.save(novo);
                 inseridos++;
             } else if (aluno.getMatricula().equals(matricula)
                     && aluno.getNome().equals(nome)
                     && aluno.getCpf().equals(cpf)
-                    && aluno.getTurma().getId().equals(turma.getId())) {
+                    && aluno.getTurma().getId().equals(turma.getId())
+                    && (codigoParaVincular == null || codigoParaVincular.equals(aluno.getCodigoCarteirinha()))) {
                 semAlteracao++;
             } else {
                 aluno.setMatricula(matricula);
                 aluno.setNome(nome);
                 aluno.setCpf(cpf);
                 aluno.setTurma(turma);
+                if (codigoParaVincular != null) aluno.setCodigoCarteirinha(codigoParaVincular);
                 alunoRepository.save(aluno);
                 atualizados++;
             }
         }
+
+        int[] registros = planilha.registros() == null ? new int[]{0, 0} : importarRegistros(planilha.registros(), erros);
 
         Map<String, Object> resumo = new LinkedHashMap<>();
         resumo.put("status", "sucesso");
@@ -152,37 +208,145 @@ public class ImportacaoPlanilhaService {
         resumo.put("atualizados", atualizados);
         resumo.put("semAlteracao", semAlteracao);
         resumo.put("turmasCriadas", turmasCriadas);
+        resumo.put("registrosInseridos", registros[0]);
+        resumo.put("registrosExistentes", registros[1]);
         resumo.put("erros", erros);
         return resumo;
     }
 
-    private List<List<String>> lerExcel(InputStream inputStream) throws IOException {
-        List<List<String>> linhas = new ArrayList<>();
-        DataFormatter formatter = new DataFormatter(new Locale("pt", "BR"));
-
-        try (Workbook workbook = WorkbookFactory.create(inputStream)) {
+    /**
+     * Lê a planilha Excel: aba "Alunos" (ou a primeira) e aba "Registros", se houver.
+     * Arquivo protegido: tenta a senha informada e, sem ela, a senha dos backups.
+     */
+    private Planilha lerExcel(byte[] bytes, String senhaInformada) throws IOException {
+        String senha = senhaInformada != null && !senhaInformada.isBlank() ? senhaInformada
+                : (senhaBackup != null && !senhaBackup.isBlank() ? senhaBackup : null);
+        Workbook workbook;
+        try {
+            workbook = WorkbookFactory.create(new ByteArrayInputStream(bytes), senha);
+        } catch (EncryptedDocumentException e) {
+            throw new IllegalArgumentException(senha == null
+                    ? "A planilha está protegida por senha. Informe a senha do arquivo."
+                    : "Senha da planilha incorreta.");
+        }
+        try (workbook) {
             if (workbook.getNumberOfSheets() == 0) {
-                return linhas;
+                return new Planilha(new ArrayList<>(), null);
             }
+            DataFormatter formatter = new DataFormatter(new Locale("pt", "BR"));
             FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
-            Sheet sheet = workbook.getSheetAt(0);
-            int ultimaLinha = sheet.getLastRowNum();
-            for (int r = 0; r <= ultimaLinha; r++) {
-                Row row = sheet.getRow(r);
-                if (row == null) {
-                    linhas.add(Collections.emptyList());
-                    continue;
-                }
-                int ultimaColuna = row.getLastCellNum();
-                List<String> valores = new ArrayList<>();
-                for (int c = 0; c < ultimaColuna; c++) {
-                    Cell cell = row.getCell(c);
-                    valores.add(extrairTextoCelula(cell, formatter, evaluator));
-                }
-                linhas.add(valores);
+            Sheet abaAlunos = Optional.ofNullable(workbook.getSheet(PlanilhaBackupService.ABA_ALUNOS))
+                    .orElse(workbook.getSheetAt(0));
+            Sheet abaRegistros = workbook.getSheet(PlanilhaBackupService.ABA_REGISTROS);
+            return new Planilha(lerAba(abaAlunos, formatter, evaluator),
+                    abaRegistros == null ? null : lerAba(abaRegistros, formatter, evaluator));
+        }
+    }
+
+    private List<List<String>> lerAba(Sheet sheet, DataFormatter formatter, FormulaEvaluator evaluator) {
+        List<List<String>> linhas = new ArrayList<>();
+        int ultimaLinha = sheet.getLastRowNum();
+        for (int r = 0; r <= ultimaLinha; r++) {
+            Row row = sheet.getRow(r);
+            if (row == null) {
+                linhas.add(Collections.emptyList());
+                continue;
             }
+            int ultimaColuna = row.getLastCellNum();
+            List<String> valores = new ArrayList<>();
+            for (int c = 0; c < ultimaColuna; c++) {
+                valores.add(extrairTextoCelula(row.getCell(c), formatter, evaluator));
+            }
+            linhas.add(valores);
         }
         return linhas;
+    }
+
+    /**
+     * Aba "Registros" do backup: insere os registros que ainda não existem
+     * (mesmo aluno, data, horário e tipo). Devolve {inseridos, já existentes}.
+     */
+    private int[] importarRegistros(List<List<String>> linhas, List<Map<String, Object>> erros) {
+        if (linhas.isEmpty()) return new int[]{0, 0};
+        Map<String, Integer> indices = new HashMap<>();
+        List<String> cabecalho = linhas.get(0);
+        for (int i = 0; i < cabecalho.size(); i++) {
+            switch (normalizarTexto(cabecalho.get(i))) {
+                case "no de matricula", "n de matricula", "numero de matricula", "matricula" -> indices.putIfAbsent("matricula", i);
+                case "data" -> indices.putIfAbsent("data", i);
+                case "horario", "hora" -> indices.putIfAbsent("horario", i);
+                case "tipo" -> indices.putIfAbsent("tipo", i);
+                case "origem" -> indices.putIfAbsent("origem", i);
+                default -> { }
+            }
+        }
+        if (!indices.keySet().containsAll(List.of("matricula", "data", "horario", "tipo"))) {
+            erros.add(criarErro(1, "Aba Registros: colunas obrigatórias ausentes (Nº de Matrícula, Data, Horário, Tipo). Registros não importados."));
+            return new int[]{0, 0};
+        }
+
+        int inseridos = 0;
+        int existentes = 0;
+        Map<String, Optional<Aluno>> cacheAlunos = new HashMap<>();
+        for (int i = 1; i < linhas.size(); i++) {
+            List<String> linha = linhas.get(i);
+            int numeroLinha = i + 1;
+            String matricula = valorColuna(linha, indices.get("matricula"));
+            String dataTexto = valorColuna(linha, indices.get("data"));
+            String horarioTexto = valorColuna(linha, indices.get("horario"));
+            String tipoTexto = valorColuna(linha, indices.get("tipo"));
+            if (matricula.isEmpty() && dataTexto.isEmpty() && horarioTexto.isEmpty() && tipoTexto.isEmpty()) continue;
+
+            Optional<Aluno> aluno = cacheAlunos.computeIfAbsent(matricula, alunoRepository::findByMatricula);
+            LocalDate data = parsearData(dataTexto);
+            LocalTime horario = parsearHorario(horarioTexto);
+            if (aluno.isEmpty()) {
+                erros.add(criarErro(numeroLinha, "Aba Registros: nenhum aluno com a matrícula " + matricula + "."));
+                continue;
+            }
+            if (data == null || horario == null) {
+                erros.add(criarErro(numeroLinha, "Aba Registros: data ou horário inválido."));
+                continue;
+            }
+            String tipo = normalizarTexto(tipoTexto).contains("saida") || normalizarTexto(tipoTexto).contains("adiantad")
+                    ? "Saída Adiantada" : "Atraso";
+            if (registroRepository.existsByAlunoIdAndDataRegistroAndHorarioRegistroAndTipo(
+                    aluno.get().getId(), data, horario, tipo)) {
+                existentes++;
+                continue;
+            }
+            RegistroAtraso registro = new RegistroAtraso();
+            registro.setAluno(aluno.get());
+            registro.setDataRegistro(data);
+            registro.setHorarioRegistro(horario);
+            registro.setTipo(tipo);
+            registro.setOrigemRegistro("voz".equals(normalizarTexto(valorColuna(linha, indices.get("origem")))) ? "Voz" : "Manual");
+            registroRepository.save(registro);
+            inseridos++;
+        }
+        return new int[]{inseridos, existentes};
+    }
+
+    private static LocalDate parsearData(String texto) {
+        for (String formato : List.of("yyyy-MM-dd", "dd/MM/yyyy", "d/M/yyyy", "dd/MM/yy", "d/M/yy")) {
+            try {
+                return LocalDate.parse(texto.trim(), DateTimeFormatter.ofPattern(formato));
+            } catch (DateTimeParseException ignorado) {
+                // tenta o próximo formato
+            }
+        }
+        return null;
+    }
+
+    private static LocalTime parsearHorario(String texto) {
+        for (String formato : List.of("HH:mm", "H:mm", "HH:mm:ss", "H:mm:ss")) {
+            try {
+                return LocalTime.parse(texto.trim(), DateTimeFormatter.ofPattern(formato)).withSecond(0);
+            } catch (DateTimeParseException ignorado) {
+                // tenta o próximo formato
+            }
+        }
+        return null;
     }
 
     private String extrairTextoCelula(Cell cell, DataFormatter formatter, FormulaEvaluator evaluator) {
@@ -267,6 +431,8 @@ public class ImportacaoPlanilhaService {
                         indices.putIfAbsent("curso", i);
                 case "turma", "codigo da turma", "codigo turma" ->
                         indices.putIfAbsent("turma", i);
+                case "codigo da carteirinha", "codigo carteirinha", "carteirinha" ->
+                        indices.putIfAbsent("carteirinha", i);
                 default -> {
                     // Colunas extras ignoradas
                 }

@@ -8,9 +8,9 @@
 *Plataforma inclusiva e automatizada para controle de presença e pontualidade de alunos no SENAI, projetada nativamente com interatividade total por voz (reconhecimento via microfone e áudio-guia em tempo real).*
 
 [![SENAI](https://img.shields.io/badge/SENAI-Qualidade_de_Vida-e3262e?style=for-the-badge)](https://www.sp.senai.br/)
-[![Java](https://img.shields.io/badge/Java-24-1a365d?style=for-the-badge&logo=openjdk)](https://www.oracle.com/java/)
-[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.x-6db33f?style=for-the-badge&logo=springboot)](https://spring.io/projects/spring-boot)
-[![MySQL](https://img.shields.io/badge/MySQL-8.0-00618a?style=for-the-badge&logo=mysql)](https://www.mysql.com/)
+[![Java](https://img.shields.io/badge/Java-21-1a365d?style=for-the-badge&logo=openjdk)](https://www.oracle.com/java/)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.x-6db33f?style=for-the-badge&logo=springboot)](https://spring.io/projects/spring-boot)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-336791?style=for-the-badge&logo=postgresql)](https://neon.tech/)
 
 ---
 
@@ -50,13 +50,13 @@ O sistema adota estritamente os padrões visuais da marca SENAI na sua interface
 
 ## ✨ Funcionalidades Principais
 
-- 🎙️ **Entrada por Microfone (Speech-to-Text):** O aluno fala diretamente no microfone seu **Nome**, **CPF** e **Tipo de Atraso**, e o sistema reconhece os dados preenchendo os campos automaticamente.
-- 🔊 **Áudio-Guia Integrado (Text-to-Speech):** A cada passo, a *Web Speech API* orienta o estudante e confirma os dados ditados com leitura audível.
-- ⚡ **Autocompletar Inteligente:** Preenchimento assistido a partir do reconhecimento de voz e histórico/cadastro do aluno.
-- 🆔 **Validação e Formatação de CPF:** Tratamento automático dos números ditados para cálculo de dígitos verificadores e formatação dinâmica (`000.000.000-00`).
-- ⏱️ **Registro Rápido:** Marcações instantâneas para **Atraso** e **Saída Adiantada**.
-- 📊 **Painel de Relatórios:** Consulta de acessos para acompanhamento da equipe de gestão escolar.
-- 🛡️ **Fallback Local (Offline-first):** Suporte a cache local no navegador (`localStorage`) em caso de oscilação de rede.
+- 🪪 **Ponto pela carteirinha:** o aluno lê o **QR Code** ou o **código de barras** (CPF) da carteirinha pela câmera do celular ou do computador, escolhe **Atraso** ou **Saída Adiantada** e envia. Na primeira leitura do QR, o sistema pede o código de barras e vincula o QR ao aluno.
+- 🔊 **Resultado sempre falado:** o nome do aluno (ou "aluno não encontrado") é falado a cada leitura, com ou sem o modo de acessibilidade.
+- 🎙️ **Modo de acessibilidade por voz:** ativado pela Barra de Espaço na tela inicial. O assistente pede para abrir a câmera, fala o nome do aluno, pergunta o tipo de registro por voz e confirma o envio.
+- 📥 **Importação de alunos por planilha** (.xlsx, .xls ou .csv, compatível com a exportação do SGSET). Idempotente: importar de novo não duplica nada.
+- 💾 **Backup em planilha:** exporta alunos, carteirinhas e registros num .xlsx (protegido por senha), que pode ser importado de volta para restaurar ou levar a outro computador. Backup automático semanal por e-mail, com limpeza dos registros antigos da nuvem.
+- 📊 **Relatório** de registros para a gestão escolar.
+- 🔐 **Administração protegida** por senha + código de app autenticador (Google/Microsoft Authenticator).
 
 ---
 
@@ -64,24 +64,45 @@ O sistema adota estritamente os padrões visuais da marca SENAI na sua interface
 
 | Camada | Tecnologias Utilizadas |
 | :--- | :--- |
-| **Frontend** | HTML5 Semântico, CSS3 (Estilo SENAI), JavaScript Vanilla |
+| **Frontend** | HTML5, CSS3 (Estilo SENAI), JavaScript puro, servidos pelo Spring Boot |
+| **Leitura de códigos** | API `BarcodeDetector` do navegador ou ZXing em WebAssembly (`barcode-detector`), sem CDN |
 | **Acessibilidade por Voz** | Web Speech API (`SpeechRecognition` e `SpeechSynthesis`) |
-| **Backend** | Java (JDK 17/24), Spring Boot, Spring Data JPA, Hibernate, Tomcat (`8080`) |
-| **Banco de Dados** | MySQL Server 8.0+ |
-| **Arquitetura** | REST API (JSON) |
+| **Backend** | Java 21, Spring Boot 4, Spring Data JPA, Apache POI |
+| **Banco de Dados** | PostgreSQL (Neon) em produção; MySQL ou H2 localmente |
+| **Hospedagem** | Render (Docker), deploy automático a partir da `main` |
 
 ---
 
-## 🚀 Como Executar o Projeto
+## 🚀 Como Executar
 
-### Pré-requisitos
-- [Java JDK 17+](https://www.oracle.com/java/technologies/downloads/)
-- [MySQL Server](https://dev.mysql.com/downloads/installer/)
-- [VS Code](https://code.visualstudio.com/) com extensões de Java
+### Localmente
+Pré-requisitos: Java 21 e um MySQL local (ou ajuste `SPRING_DATASOURCE_*` para outro banco).
 
----
+```bash
+cd Proto/back
+./mvnw spring-boot:run
+```
 
-### 1. Preparação da Base de Dados
-No terminal do MySQL ou MySQL Workbench, execute:
-```sql
-CREATE DATABASE db_marianasra;
+A aplicação sobe em `http://localhost:8080`. A câmera só funciona em `localhost` ou em HTTPS.
+
+Testes:
+
+```bash
+cd Proto/back
+./mvnw test
+```
+
+### Variáveis de ambiente (Render)
+
+| Variável | Para quê |
+| :--- | :--- |
+| `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Banco (Neon) |
+| `AUTH_SENHA` | Senha da administração (12+ caracteres) |
+| `AUTH_TOTP_SECRET` | Chave em Base32 do app autenticador (a mesma cadastrada no celular) |
+| `BACKUP_SENHA_ARQUIVO` | Senha que protege a planilha de backup (8+ caracteres; obrigatória para o e-mail) |
+| `BREVO_API_KEY`, `BACKUP_EMAIL_DESTINO`, `BACKUP_EMAIL_REMETENTE` | Envio do backup por e-mail (API da Brevo; o Render gratuito bloqueia SMTP) |
+| `BACKUP_RETENCAO_DIAS`, `BACKUP_INTERVALO_DIAS` | Dias que os registros ficam na nuvem e frequência do backup automático (padrão 7) |
+
+Sem `AUTH_SENHA` e `AUTH_TOTP_SECRET` a administração fica fechada. Sem e-mail configurado, nada é apagado automaticamente.
+
+O workflow `.github/workflows/acordar-render.yml` acessa o site uma vez por dia para o Render gratuito acordar e o backup semanal rodar.

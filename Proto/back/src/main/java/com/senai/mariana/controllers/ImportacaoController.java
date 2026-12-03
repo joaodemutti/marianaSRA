@@ -32,9 +32,10 @@ public class ImportacaoController {
     }
 
     @PostMapping("/importacao/alunos")
-    public ResponseEntity<Map<String, Object>> importarAlunos(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<Map<String, Object>> importarAlunos(@RequestParam("file") MultipartFile file,
+                                                              @RequestParam(value = "senha", required = false) String senha) {
         try {
-            return ResponseEntity.ok(importacaoPlanilhaService.importar(file));
+            return ResponseEntity.ok(importacaoPlanilhaService.importar(file, senha));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of(
                     "status", "erro",

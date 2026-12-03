@@ -582,3 +582,45 @@ tbody tr:nth-child(even) {
     padding: 0;
     text-decoration: underline;
 }
+
+/* === Backup === */
+.backup-config {
+    list-style: none;
+    margin: 0 0 20px;
+    padding: 0;
+}
+
+.backup-config li {
+    padding: 6px 0;
+}
+
+.backup-config .ok {
+    color: var(--senai-blue);
+}
+
+.backup-config .pendente {
+    color: var(--senai-red-dark);
+}
+
+.backup-apagar fieldset {
+    border: 2px solid var(--senai-red);
+    display: grid;
+    gap: 10px;
+    margin: 20px 0;
+    padding: 16px 20px;
+}
+
+.backup-apagar legend {
+    color: var(--senai-red);
+    font-weight: bold;
+    padding: 0 6px;
+}
+
+.backup-apagar p {
+    margin: 0;
+}
+
+.backup-historico-titulo {
+    color: var(--senai-blue);
+    margin: 28px 0 12px;
+}

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Backup dos dados</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>Backup dos dados</h1>
+        <nav class="admin-nav" aria-label="Navegação administrativa" data-admin-nav></nav>
+    </header>
+
+    <main class="container relatorio-container">
+        <section class="relatorio-card">
+            <div class="relatorio-topo">
+                <div>
+                    <p class="eyebrow">Área administrativa</p>
+                    <h2>Backup em planilha</h2>
+                    <p class="relatorio-ajuda">
+                        A planilha tem alunos, carteirinhas e registros de ponto. Para restaurar ou levar a outro
+                        computador, importe-a na tela "Importar Alunos" (importar de novo não duplica nada).
+                    </p>
+                </div>
+                <button type="button" id="btn-backup" class="btn-submit">Fazer backup agora</button>
+            </div>
+
+            <div class="resumo">
+                <div class="resumo-item">
+                    <strong id="st-alunos">–</strong>
+                    <span>Alunos na nuvem</span>
+                </div>
+                <div class="resumo-item">
+                    <strong id="st-registros">–</strong>
+                    <span>Registros na nuvem</span>
+                </div>
+                <div class="resumo-item">
+                    <strong id="st-antigo">–</strong>
+                    <span>Registro mais antigo</span>
+                </div>
+            </div>
+
+            <ul id="st-config" class="backup-config"></ul>
+
+            <div id="feedback-backup" class="feedback" role="status" aria-live="polite" hidden></div>
+
+            <!-- Depois do backup manual: apagar ou não os dados da nuvem -->
+            <form id="form-apagar" class="backup-apagar" hidden>
+                <fieldset>
+                    <legend>Apagar os dados da nuvem?</legend>
+                    <p>Confira se o arquivo baixado abriu antes de apagar. Só é apagado o que entrou neste backup.</p>
+                    <label><input type="radio" name="escopo" value="nada" checked> Não apagar</label>
+                    <label><input type="radio" name="escopo" value="registros"> Apagar os registros de ponto do backup</label>
+                    <label><input type="radio" name="escopo" value="tudo"> Apagar tudo (alunos, carteirinhas, turmas e registros)</label>
+                    <button type="submit" class="btn-submit">Confirmar</button>
+                </fieldset>
+            </form>
+
+            <h3 class="backup-historico-titulo">Últimos backups</h3>
+            <div class="tabela-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Data</th>
+                            <th>Tipo</th>
+                            <th>Alunos</th>
+                            <th>Registros</th>
+                            <th>E-mail</th>
+                            <th>Apagado da nuvem</th>
+                        </tr>
+                    </thead>
+                    <tbody id="lista-backups"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Senai. Todos os direitos reservados.</p>
+    </footer>
+    <script src="nav-admin.js"></script>
+    <script src="backup.js"></script>
+</body>
+</html>
