@@ -60,7 +60,10 @@
                     </select>
                 </div>
 
-                <button type="button" id="btn-ler-codigo" class="btn-secundario">Ler código pela câmera</button>
+                <div class="leitura-botoes">
+                    <button type="button" id="btn-ler-codigo" class="btn-secundario">Ler código de barras</button>
+                    <button type="button" id="btn-ler-qrcode" class="btn-secundario">Ler QR Code</button>
+                </div>
 
                 <button type="submit" class="btn-submit">Enviar Registro</button>
                 <div id="feedback-registro" class="feedback" role="status" aria-live="polite" hidden></div>
@@ -71,7 +74,11 @@
     <!-- Leitura de código de barras pela câmera (mínimo: mostra o valor lido) -->
     <dialog id="modal-leitor" class="modal-leitor" aria-labelledby="modal-leitor-titulo">
         <h2 id="modal-leitor-titulo">Leitura de código</h2>
-        <video id="leitor-video" class="modal-leitor__video" playsinline muted></video>
+        <div id="leitor-camera" class="modal-leitor__camera">
+            <video id="leitor-video" class="modal-leitor__video" playsinline muted></video>
+            <!-- Mira: linha (código de barras) ou quadrado (QR Code) -->
+            <div id="leitor-guia" class="modal-leitor__guia" aria-hidden="true"></div>
+        </div>
         <p id="leitor-mensagem" class="modal-leitor__mensagem" role="status" aria-live="polite"></p>
         <button type="button" id="leitor-fechar" class="btn-submit">Cancelar</button>
     </dialog>

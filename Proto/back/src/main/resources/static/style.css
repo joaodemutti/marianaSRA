@@ -403,6 +403,7 @@ tbody tr:nth-child(even) {
 }
 
 @media (max-width: 640px) {
+
     header {
         align-items: flex-start;
         flex-direction: column;
@@ -476,16 +477,51 @@ tbody tr:nth-child(even) {
     margin: 0 0 16px;
 }
 
-.modal-leitor__video {
+.leitura-botoes {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: 1fr 1fr;
+}
+
+.modal-leitor__camera {
     background: #000;
+    overflow: hidden;
+    position: relative;
+}
+
+.modal-leitor__camera[hidden] {
+    display: none;
+}
+
+.modal-leitor__video {
     display: block;
-    max-height: 50vh;
+    height: 50vh;
+    max-height: 360px;
     object-fit: cover;
     width: 100%;
 }
 
-.modal-leitor__video[hidden] {
-    display: none;
+/* Mira sobre o vídeo (só indicação visual; a leitura usa o quadro inteiro) */
+.modal-leitor__guia {
+    left: 50%;
+    pointer-events: none;
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.modal-leitor__guia--barras {
+    background: var(--senai-red);
+    box-shadow: 0 0 6px 1px rgba(227, 6, 19, 0.8);
+    height: 3px;
+    width: 80%;
+}
+
+.modal-leitor__guia--qr {
+    aspect-ratio: 1;
+    border: 3px solid var(--senai-red);
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+    width: min(60%, 45vh);
 }
 
 .modal-leitor__mensagem {
