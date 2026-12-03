@@ -20,17 +20,14 @@ import java.util.Map;
  * HTTPS na porta 443 passa). Dois provedores, escolhidos pela chave presente
  * no Render:
  *
- * - Resend (RESEND_API_KEY), o mais simples: sem domínio próprio, envia de
+ * - Brevo (BREVO_API_KEY): envia para QUALQUER e-mail; só o remetente precisa
+ *   estar verificado na Brevo (o e-mail do cadastro já vem verificado). Sem
+ *   remetente configurado, usa o próprio destino.
+ * - Resend (RESEND_API_KEY): sem domínio próprio, envia de
  *   onboarding@resend.dev e só para o e-mail da conta Resend.
- * - Brevo (BREVO_API_KEY): o remetente precisa estar verificado na Brevo;
- *   sem remetente configurado, usa o próprio e-mail de destino (o e-mail da
- *   conta Brevo já vem verificado).
  *
- * O remetente é opcional (variável BACKUP_EMAIL_REMETENTE); a tela só pede o
- * e-mail de destino.
- *
- * Se as duas chaves existirem, usa a Resend. Destino e remetente vêm da tela
- * Configurações.
+ * Se as duas chaves existirem, usa a Brevo (a que entrega em qualquer
+ * endereço). Destino e remetente vêm da tela Configurações.
  */
 @Service
 public class EmailService {
@@ -61,8 +58,8 @@ public class EmailService {
 
     /** "Resend", "Brevo" ou vazio, conforme a chave configurada no Render. */
     public String provedor() {
-        if (!chaveResend.isEmpty()) return "Resend";
         if (!chaveBrevo.isEmpty()) return "Brevo";
+        if (!chaveResend.isEmpty()) return "Resend";
         return "";
     }
 

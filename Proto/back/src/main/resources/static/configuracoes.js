@@ -5,7 +5,9 @@
     var lista = document.getElementById('lista-autenticadores');
     var form = document.getElementById('form-config');
     var formSenha = document.getElementById('form-senha-planilhas');
+    var grupoRemetente = document.getElementById('grupo-remetente');
     var campos = {
+        remetente: document.getElementById('email-remetente'),
         destino: document.getElementById('email-destino'),
         retencao: document.getElementById('retencao'),
         intervalo: document.getElementById('intervalo')
@@ -34,8 +36,13 @@
         }
         document.getElementById('ajuda-chave').textContent = c.chaveApiEmail
             ? 'Envio pela ' + c.provedorEmail + ' (chave configurada no Render).'
-                + (c.provedorEmail === 'Resend' ? ' Sem domínio próprio, a Resend só entrega no e-mail da sua conta Resend.' : '')
+                + (c.provedorEmail === 'Resend'
+                    ? ' Sem domínio próprio, a Resend só entrega no e-mail da sua conta Resend. Para mandar a qualquer e-mail, use a Brevo.'
+                    : '')
             : 'Falta a chave RESEND_API_KEY ou BREVO_API_KEY no Render (credencial do serviço de e-mail; não fica no banco).';
+        // Remetente só faz sentido na Brevo (precisa ser verificado lá).
+        grupoRemetente.hidden = c.provedorEmail !== 'Brevo';
+        campos.remetente.value = c.emailRemetente || '';
         campos.destino.value = c.emailDestino || '';
         campos.retencao.value = c.retencaoDias;
         campos.intervalo.value = c.intervaloDias;
@@ -92,6 +99,7 @@
         var dados = {
             senhaMestra: mestra.value,
             emailDestino: campos.destino.value.trim(),
+            emailRemetente: grupoRemetente.hidden ? undefined : campos.remetente.value.trim(),
             retencaoDias: campos.retencao.value,
             intervaloDias: campos.intervalo.value
         };

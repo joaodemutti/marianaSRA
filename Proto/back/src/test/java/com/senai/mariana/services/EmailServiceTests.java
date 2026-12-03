@@ -23,12 +23,17 @@ class EmailServiceTests {
     }
 
     @Test
-    void resendTemPrioridadeEDispensaRemetente() {
-        EmailService ambos = new EmailService("brevo", "re_x", new Config("eu@exemplo.com", ""));
-        assertEquals("Resend", ambos.provedor());
-        assertTrue(ambos.configurado());
+    void brevoTemPrioridadePorqueEntregaEmQualquerEmail() {
+        assertEquals("Brevo", new EmailService("brevo", "re_x", new Config("eu@exemplo.com", "")).provedor());
+    }
 
-        Map<String, Object> corpo = ambos.corpoResend("Assunto", "<p>oi</p>", "backup.xlsx", new byte[]{1, 2, 3});
+    @Test
+    void resendDispensaRemetente() {
+        EmailService resend = new EmailService("", "re_x", new Config("eu@exemplo.com", ""));
+        assertEquals("Resend", resend.provedor());
+        assertTrue(resend.configurado());
+
+        Map<String, Object> corpo = resend.corpoResend("Assunto", "<p>oi</p>", "backup.xlsx", new byte[]{1, 2, 3});
         assertEquals("Registro de Atrasos <onboarding@resend.dev>", corpo.get("from"));
         assertEquals(List.of("eu@exemplo.com"), corpo.get("to"));
         assertEquals(List.of(Map.of("filename", "backup.xlsx", "content", "AQID")), corpo.get("attachments"));

@@ -98,7 +98,7 @@ cd Proto/back
 | :--- | :--- |
 | `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Banco (Neon) |
 | `AUTH_SENHA` | **Senha mestra** (12+ caracteres): só para cadastrar apps autenticadores. Para entrar basta o código do app |
-| `RESEND_API_KEY` **ou** `BREVO_API_KEY` | Envio do backup por e-mail por API (o Render gratuito bloqueia SMTP). A Resend é a mais simples: sem domínio próprio, envia de `onboarding@resend.dev` e só para o e-mail da conta Resend |
+| `BREVO_API_KEY` **ou** `RESEND_API_KEY` | Envio do backup por e-mail por API (o Render gratuito bloqueia SMTP). A **Brevo** entrega em qualquer e-mail (o remetente é o e-mail da conta Brevo). A Resend, sem domínio próprio, só entrega no e-mail da conta Resend. Com as duas, usa a Brevo |
 
 Sem `AUTH_SENHA`, a administração fica fechada.
 
