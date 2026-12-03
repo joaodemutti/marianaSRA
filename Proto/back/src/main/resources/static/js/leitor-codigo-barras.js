@@ -223,11 +223,13 @@
     var cancelarLeituraAtual = null;
 
     // ---------- Versões do quadro ----------
-    // Cada análise usa ao mesmo tempo a imagem como veio da câmera e a
-    // espelhada de volta (webcams e câmeras frontais podem espelhar). A cada
-    // duas análises entra também o centro ampliado 2× (normal e espelhado):
-    // em webcam de PC o código de barras fica pequeno e, ampliado, as barras
-    // finas chegam ao leitor com o dobro de pixels.
+    // Cada análise usa ao mesmo tempo a imagem normal e a espelhada de volta
+    // (webcams e câmeras frontais podem espelhar). As análises se revezam em:
+    //  1. o quadro como veio da câmera;
+    //  2. o centro ampliado 2×: em webcam de PC o código de barras fica pequeno
+    //     e, ampliado, as barras finas chegam ao leitor com o dobro de pixels;
+    //  3. nitidez realçada (unsharp mask) em metade do tamanho: recupera
+    //     código desfocado (webcam de foco fixo, carteirinha perto demais).
     var FRACAO_CENTRO = 0.5;
     var canvases = {};
 
@@ -252,11 +254,62 @@
         return canvas;
     }
 
-    /** Versões analisadas juntas na análise de número n. */
+    var RAIO_NITIDEZ = 2;
+    var FORCA_NITIDEZ = 2;
+
+    /** Metade do tamanho, com nitidez realçada: original + força × (original − borrado). */
+    function desenharNitido(video, espelhar) {
+        var chave = 'nitido' + (espelhar ? 'e' : 'n');
+        var w = Math.round(video.videoWidth / 2);
+        var h = Math.round(video.videoHeight / 2);
+        var canvas = canvases[chave] || (canvases[chave] = document.createElement('canvas'));
+        var borrado = canvases.borrado || (canvases.borrado = document.createElement('canvas'));
+        [canvas, borrado].forEach(function (c) {
+            if (c.width !== w) c.width = w;
+            if (c.height !== h) c.height = h;
+        });
+        var ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.setTransform(espelhar ? -1 : 1, 0, 0, 1, espelhar ? w : 0, 0);
+        ctx.drawImage(video, 0, 0, w, h);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+        var ctxB = borrado.getContext('2d', { willReadFrequently: true });
+        if (!('filter' in ctxB)) return canvas; // navegador sem filtro de canvas: segue sem realce
+        ctxB.filter = 'blur(' + RAIO_NITIDEZ + 'px)';
+        ctxB.drawImage(canvas, 0, 0);
+        ctxB.filter = 'none';
+
+        var orig = ctx.getImageData(0, 0, w, h);
+        var bor = ctxB.getImageData(0, 0, w, h).data;
+        var d = orig.data;
+        for (var i = 0; i < d.length; i += 4) {
+            for (var k = 0; k < 3; k++) {
+                var v = d[i + k] + FORCA_NITIDEZ * (d[i + k] - bor[i + k]);
+                d[i + k] = v < 0 ? 0 : (v > 255 ? 255 : v);
+            }
+        }
+        ctx.putImageData(orig, 0, 0);
+        return canvas;
+    }
+
+    /** Versões analisadas juntas na análise de número n (normal e espelhada). */
     function fontesDoQuadro(video, n) {
-        return n % 2 === 0
-            ? [video, desenhar(video, true, false)]
-            : [desenhar(video, false, true), desenhar(video, true, true)];
+        switch (n % 3) {
+            case 1: return [desenhar(video, false, true), desenhar(video, true, true)];
+            case 2: return [desenharNitido(video, false), desenharNitido(video, true)];
+            default: return [video, desenhar(video, true, false)];
+        }
+    }
+
+    /** Pede foco automático contínuo, nas câmeras que permitem (ignora se não der). */
+    function pedirFocoContinuo(stream) {
+        try {
+            var track = stream && stream.getVideoTracks()[0];
+            var cap = track && typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
+            if (cap && Array.isArray(cap.focusMode) && cap.focusMode.indexOf('continuous') !== -1) {
+                track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {});
+            }
+        } catch (e) { /* câmera sem esse recurso */ }
     }
 
     function ler(opcoes) {
@@ -333,6 +386,7 @@
             var promessaCamera = abrirCamera().then(function (s) {
                 if (encerrada) { pararStream(s); return null; }
                 stream = s;
+                pedirFocoContinuo(s);
                 return s;
             });
 
@@ -430,6 +484,7 @@
                 if (parado || document.visibilityState === 'hidden') { pararStream(r[0]); return; }
                 stream = r[0];
                 detector = r[1];
+                pedirFocoContinuo(stream);
                 video.srcObject = stream;
                 return Promise.resolve(video.play()).then(agendar);
             }).catch(function (erro) {
