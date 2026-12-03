@@ -4,6 +4,9 @@
 // (uso único, válido por poucos minutos); não há mais nome/CPF digitados.
 
 const API_BASE = window.APP_CONFIG?.API_BASE_URL?.trim() || "/api";
+
+// Versões antigas guardavam no navegador o histórico com nome e CPF: apaga.
+try { localStorage.removeItem("registrosAtrasos"); } catch (error) { /* ignora */ }
 const API_PONTO = `${API_BASE}/frequencia/ponto`;
 // O token vale 5 minutos no servidor; a tela descarta a identificação um pouco antes.
 const VALIDADE_IDENTIFICACAO_MS = 4.5 * 60 * 1000;

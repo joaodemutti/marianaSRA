@@ -1,5 +1,5 @@
-const STORAGE_KEY = "registrosAtrasos";
-
+// Relatório (administração): registros vindos da API, agrupados por aluno.
+// Não guarda cópia no navegador: os dados ficam só no servidor.
 const totalRegistros = document.querySelector("#total-registros");
 const registrosHoje = document.querySelector("#registros-hoje");
 const percentualHoje = document.querySelector("#percentual-hoje");
@@ -10,27 +10,39 @@ const alunoSelecionado = document.querySelector("#aluno-selecionado");
 const cpfSelecionado = document.querySelector("#cpf-selecionado");
 const frequenciaAluno = document.querySelector("#frequencia-aluno");
 const seletorPeriodo = document.querySelector("#seletor-periodo");
-const API_URL = window.APP_CONFIG?.API_URL?.trim() || "";
+const API_URL = window.APP_CONFIG?.API_URL?.trim() || "/api/frequencia/registrar";
 const PERDA_POR_REGISTRO = 2;
 
-function carregarRegistros() {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; } 
-    catch (error) { return []; }
-}
+// Limpa a cópia que versões antigas guardavam no navegador.
+try { localStorage.removeItem("registrosAtrasos"); } catch (error) { /* ignora */ }
+
+let falhaAoCarregar = false;
 
 async function obterRegistros() {
-    if (!API_URL) return carregarRegistros();
-
     try {
         const resposta = await fetch(API_URL);
-        if (!resposta.ok) throw new Error("Não foi possível carregar os registros da API.");
+        if (!resposta.ok) throw new Error("Não foi possível carregar os registros.");
         const registros = await resposta.json();
-        if (!Array.isArray(registros)) throw new Error("Resposta inválida da API.");
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(registros));
+        if (!Array.isArray(registros)) throw new Error("Resposta inválida.");
+        falhaAoCarregar = false;
         return registros;
     } catch (error) {
-        return carregarRegistros();
+        falhaAoCarregar = true;
+        return [];
     }
+}
+
+// Identifica o aluno pelo id (a API não envia CPF).
+function chaveAluno(registro) {
+    return String(registro.alunoId ?? registro.matricula ?? registro.nome);
+}
+
+function descricaoAluno(aluno) {
+    const partes = [];
+    if (aluno.matricula) partes.push(`Matrícula ${aluno.matricula}`);
+    if (aluno.turma) partes.push(`Turma ${aluno.turma}`);
+    if (aluno.curso) partes.push(aluno.curso);
+    return partes.join(" · ");
 }
 
 function escaparHtml(value) {
@@ -64,19 +76,22 @@ async function atualizarRelatorio() {
     registrosHoje.textContent = hoje;
     percentualHoje.textContent = `${percentual}%`;
 
-    const alunos = [...new Map(registrosDoPeriodo.map((registro) => [registro.cpf, {
-        cpf: registro.cpf,
-        nome: registro.nome
-    }])).values()];
-    const alunoAtual = seletorAluno.value || alunos[0]?.cpf || "";
+    const alunos = [...new Map(registrosDoPeriodo.map((registro) => [chaveAluno(registro), {
+        chave: chaveAluno(registro),
+        nome: registro.nome,
+        matricula: registro.matricula,
+        turma: registro.turma,
+        curso: registro.curso
+    }])).values()].sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
+    const alunoAtual = seletorAluno.value || alunos[0]?.chave || "";
 
     seletorAluno.innerHTML = alunos.length
-        ? alunos.map((a) => `<option value="${escaparHtml(a.cpf)}">${escaparHtml(a.nome)} - ${escaparHtml(a.cpf)}</option>`).join("")
-        : `<option value="">Nenhum aluno registrado</option>`;
-    seletorAluno.value = alunos.some((a) => a.cpf === alunoAtual) ? alunoAtual : alunos[0]?.cpf || "";
+        ? alunos.map((a) => `<option value="${escaparHtml(a.chave)}">${escaparHtml(a.nome)}${a.matricula ? " - " + escaparHtml(a.matricula) : ""}</option>`).join("")
+        : `<option value="">${falhaAoCarregar ? "Não foi possível carregar os registros" : "Nenhum aluno com registro no período"}</option>`;
+    seletorAluno.value = alunos.some((a) => a.chave === alunoAtual) ? alunoAtual : alunos[0]?.chave || "";
 
-    const aluno = alunos.find((item) => item.cpf === seletorAluno.value);
-    const registrosDoAluno = registrosDoPeriodo.filter((registro) => registro.cpf === seletorAluno.value);
+    const aluno = alunos.find((item) => item.chave === seletorAluno.value);
+    const registrosDoAluno = registrosDoPeriodo.filter((registro) => chaveAluno(registro) === seletorAluno.value);
     // ---------------------------------------------
 
     // --- LÓGICA DE FREQUÊNCIA ---
@@ -93,7 +108,11 @@ async function atualizarRelatorio() {
     // ----------------------------
 
     alunoSelecionado.textContent = aluno?.nome || "Nenhum aluno selecionado";
-    cpfSelecionado.textContent = aluno?.cpf || "Registre um aluno para consultar o histórico.";
+    cpfSelecionado.textContent = aluno
+        ? descricaoAluno(aluno)
+        : (falhaAoCarregar
+            ? "Não foi possível carregar os registros. Verifique a conexão e tente de novo."
+            : "Nenhum registro neste período.");
     listaRegistros.innerHTML = "";
     
     if(estadoVazio) estadoVazio.hidden = registrosDoAluno.length > 0;
