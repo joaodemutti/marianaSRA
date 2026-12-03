@@ -20,9 +20,9 @@ Legenda: 🔑 = identificador (código ou número que aponta para um registro ú
 
 | Campo | Onde aparece | Observação |
 |---|---|---|
-| 🔑 **Nº de Matrícula** | Filtro "Nº Matrícula"; já vem marcado em *Colunas → Seleção* | ID do aluno no próprio SGSET. É a coluna padrão do relatório, então é a chave mais confiável para cruzar dados. O nosso sistema já importa esse campo (`Aluno.matricula`). |
+| 🔑 **Nº de Matrícula (RA)** | Filtro "Nº Matrícula"; já vem marcado em *Colunas → Seleção* | ID do aluno no próprio SGSET (8 dígitos). Na escola, "RA" e "Nº de Matrícula" são o mesmo número. É a coluna padrão do relatório, então é a chave mais confiável para cruzar dados. O nosso sistema já importa esse campo (`Aluno.matricula`). |
 | 🔑 **CPF** | Coluna (Dados do Aluno) | Documento nacional, único por pessoa. É o valor do código de barras da carteirinha, e o sistema já usa CPF (`Aluno.cpf`). |
-| 🔑 **Nº RA (SEE)** | Coluna (Dados do Aluno) | Registro do Aluno da Secretaria Estadual de Educação de SP. Só deve vir preenchido para quem tem vínculo com a rede estadual (ex.: Novo Ensino Médio). |
+| 🔑 **Nº RA (SEE)** | Coluna (Dados do Aluno) | Coluna separada no SGSET, ligada à Secretaria Estadual de Educação. O "RA" usado no dia a dia da escola é o Nº de Matrícula (linha acima); esta coluna só deve vir preenchida para quem tem vínculo com a rede estadual (ex.: Novo Ensino Médio). |
 | 🔑 **E-mail Google Educacional** | Coluna (Dados do Aluno) | E-mail institucional do aluno; costuma ser único. |
 | 🔑 **NIF do Funcionário** | Coluna (Dados do Aluno) | Número de identificação de funcionário (para aluno que também é funcionário). Não identifica alunos em geral. |
 | Nome Social | Coluna (Dados do Aluno) | Não é ID, mas deve ser exibido no lugar do nome quando existir. |
@@ -57,8 +57,19 @@ podem existir lá outros campos, como Nome, Data de Nascimento, RG e Sexo.
 | 🔑 Nº da Proposta de Atendimento | Empresa Principal da Proposta de Atendimento |
 | 🔑 Empresa (código, nos filtros) | Filtros das três empresas (campo de código + lupa) |
 
-**Recomendação para o ponto:** o QR Code ou o código de barras deveria trazer o
-**CPF** (como já acontece) ou o **Nº de Matrícula**. São os dois campos que o
+## Carteirinha do aluno
+
+- **Código de barras:** traz o **CPF** (11 dígitos). Serve direto para o ponto.
+- **QR Code:** traz um número de 20 dígitos no formato `9` + `000000000` + 10
+  dígitos (ex.: `9 000000000 21008xxxxx`). Foi comparado com o nome, o CPF e o
+  Nº de Matrícula de um aluno: não contém nem é calculado a partir de nenhum
+  deles. Os testes cobriram recortes, inclusive "6 dígitos do CPF", contas
+  simples e funções de hash comuns (CRC32, MD5, SHA, `hashCode`). É um código
+  de cadastro do emissor da carteirinha; para usá-lo é preciso uma tabela
+  "código → aluno" ou um vínculo feito no primeiro uso.
+
+**Recomendação para o ponto:** identificar o aluno pelo **CPF** (código de
+barras) ou pelo **Nº de Matrícula**. São os dois campos que o
 SGSET exporta para todos os alunos e que o sistema já guarda na importação.
 
 ---
