@@ -572,15 +572,6 @@ tbody tr:nth-child(even) {
     overflow-wrap: anywhere;
 }
 
-.modal-leitor__dica {
-    background: #fff8e1;
-    border-left: 3px solid #f2a900;
-    color: var(--ink);
-    font-size: 0.9rem;
-    margin: 0 0 16px;
-    padding: 8px 10px;
-}
-
 .modal-leitor__link {
     background: none;
     border: 0;
@@ -846,12 +837,5 @@ tbody tr:nth-child(even) {
     color: var(--muted);
     font-size: 0.9rem;
     margin: 0;
-    text-align: center;
-}
-
-.ao-vivo__dica {
-    color: var(--muted);
-    font-size: 0.8rem;
-    margin: 4px 0 0;
     text-align: center;
 }

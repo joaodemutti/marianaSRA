@@ -26,7 +26,6 @@
     var video = document.getElementById('leitor-video');
     var guia = document.getElementById('leitor-guia');
     var mensagem = document.getElementById('leitor-mensagem');
-    var dica = document.getElementById('leitor-dica');
     var linkManual = document.getElementById('leitor-vincular-manual');
     var formManual = document.getElementById('leitor-manual');
     var campoCpf = document.getElementById('manual-cpf');
@@ -85,11 +84,6 @@
     var ALUNO_NAO_ENCONTRADO = 'Aluno não encontrado. Procure a administração.';
     var TEMPO_ESGOTADO_BARRAS = 'Nenhum código de barras foi reconhecido. Se a imagem estava borrada, afaste um pouco a carteirinha; use boa luz e evite reflexo.';
 
-    // Webcam de computador costuma ter foco fixo: de perto o código borra. Se a
-    // leitura do código de barras demora, a tela orienta (sem falar).
-    var ESPERA_DICA_MS = 6000;
-    var DICA_BARRAS = 'Não está lendo? Afaste a carteirinha devagar até as barras ficarem nítidas na imagem, com boa luz e sem reflexo.';
-
     // Uma sessão vai da abertura até o fechamento do modal; fechar cancela tudo.
     var sessao = null;
 
@@ -135,24 +129,6 @@
     function comLido(mensagem, valorLido) {
         var lido = LeitorCodigoBarras.descreverLido(valorLido);
         return mensagem.replace(/\.\s*/, ' (' + lido + '). ');
-    }
-
-    function mostrarDica() {
-        if (!dica) return;
-        var texto = DICA_BARRAS;
-        var w = video.videoWidth, h = video.videoHeight;
-        if (w && h && w * h <= 1280 * 720) {
-            texto += ' Esta câmera tem pouca resolução (' + w + '×' + h + ') para código de barras: se não ler, ' +
-                'faça a primeira leitura (QR Code e código de barras) pelo celular; depois o QR Code basta aqui.';
-        }
-        dica.textContent = texto;
-        dica.hidden = false;
-    }
-
-    function esconderDica() {
-        if (!dica) return;
-        dica.hidden = true;
-        dica.textContent = '';
     }
 
     function sessaoAtiva(s) {
@@ -212,11 +188,6 @@
         if (s.controle.signal.aborted) leitura.abort();
         else s.controle.signal.addEventListener('abort', function () { leitura.abort(); });
 
-        esconderDica();
-        var timerDica = modo.guia === 'barras' ? setTimeout(function () {
-            if (sessaoAtiva(s) && !camera.hidden) mostrarDica();
-        }, ESPERA_DICA_MS) : null;
-
         return LeitorCodigoBarras.ler({
             video: video,
             signal: leitura.signal,
@@ -225,13 +196,9 @@
             validar: LeitorCodigoBarras.cpfOuQr
         })
             .then(function (resultado) {
-                clearTimeout(timerDica);
-                esconderDica();
                 camera.hidden = true;
                 return resultado.valor;
             }, function (erro) {
-                clearTimeout(timerDica);
-                esconderDica();
                 if (erro.codigo === ERROS.CANCELADA) {
                     // Vínculo manual aberto: a câmera parou, o modal continua.
                     if (s.manual && sessaoAtiva(s)) return null;
@@ -301,7 +268,6 @@
         s.manual = true;
         if (s.leitura) s.leitura.abort();
         camera.hidden = true;
-        esconderDica();
         linkManual.hidden = true;
         titulo.textContent = 'Vincular carteirinha';
         mostrar('A administração digita o CPF do aluno e o código atual do app autenticador.', true);
@@ -426,7 +392,6 @@
 
     // Fechar (botão, Esc ou fim do fluxo) cancela câmera e consultas pendentes.
     modal.addEventListener('close', function () {
-        esconderDica();
         fecharManual();
         if (sessao) {
             var s = sessao;
