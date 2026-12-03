@@ -50,21 +50,32 @@
                 </div>
             </div>
 
-            <form id="form-config" class="configuracoes-form" novalidate>
+            <form id="form-senha-planilhas" class="configuracoes-form configuracoes-bloco" novalidate>
+                <h3>Senha das planilhas de backup</h3>
+                <p id="ajuda-senha" class="configuracoes-ajuda"></p>
                 <div class="input-group">
-                    <label for="senha-arquivo">Senha das planilhas de backup:</label>
-                    <input type="password" id="senha-arquivo" autocomplete="new-password" minlength="8">
-                    <p id="ajuda-senha" class="configuracoes-ajuda"></p>
+                    <label for="senha-mestra">Senha mestra:</label>
+                    <input type="password" id="senha-mestra" autocomplete="off" required>
                 </div>
+                <div class="input-group">
+                    <label for="nova-senha-arquivo">Nova senha das planilhas (mínimo de 8 caracteres):</label>
+                    <input type="password" id="nova-senha-arquivo" autocomplete="new-password" minlength="8" required>
+                </div>
+                <div class="input-group">
+                    <label for="confirma-senha-arquivo">Repita a nova senha:</label>
+                    <input type="password" id="confirma-senha-arquivo" autocomplete="new-password" minlength="8" required>
+                </div>
+                <button type="submit" class="btn-submit">Trocar senha das planilhas</button>
+                <div id="feedback-senha" class="feedback" role="status" aria-live="polite" hidden></div>
+            </form>
+
+            <form id="form-config" class="configuracoes-form" novalidate>
+                <h3>E-mail e prazos</h3>
                 <div class="input-group">
                     <label for="email-destino">E-mail que recebe os backups:</label>
                     <input type="email" id="email-destino" autocomplete="off">
                 </div>
-                <div class="input-group">
-                    <label for="email-remetente">E-mail remetente (Brevo: o verificado lá; Resend: pode deixar em branco):</label>
-                    <input type="email" id="email-remetente" autocomplete="off">
-                    <p id="ajuda-chave" class="configuracoes-ajuda"></p>
-                </div>
+                <p id="ajuda-chave" class="configuracoes-ajuda"></p>
                 <div class="input-group">
                     <label for="retencao">Apagar da nuvem registros com mais de (dias), depois do backup automático:</label>
                     <input type="number" id="retencao" min="1" max="365">

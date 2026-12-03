@@ -692,3 +692,29 @@ tbody tr:nth-child(even) {
 .container--empilhado > .relatorio-card {
     width: 100%;
 }
+
+.configuracoes-bloco {
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 28px;
+    padding-bottom: 28px;
+}
+
+.configuracoes-form h3 {
+    color: var(--senai-blue);
+    margin: 0;
+}
+
+.backup-fazer {
+    align-items: end;
+    display: grid;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-bottom: 20px;
+    max-width: 720px;
+}
+
+@media (max-width: 640px) {
+    .backup-fazer {
+        grid-template-columns: 1fr;
+    }
+}

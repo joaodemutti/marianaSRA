@@ -39,9 +39,12 @@ class EmailServiceTests {
     }
 
     @Test
-    void brevoExigeRemetente() {
-        assertEquals("Brevo", new EmailService("brevo", "", new Config("eu@exemplo.com", "")).provedor());
-        assertFalse(new EmailService("brevo", "", new Config("eu@exemplo.com", "")).configurado());
+    void brevoUsaODestinoComoRemetenteSeNaoHouverOutro() {
+        EmailService semRemetente = new EmailService("brevo", "", new Config("eu@exemplo.com", ""));
+        assertEquals("Brevo", semRemetente.provedor());
+        assertTrue(semRemetente.configurado());
+        assertEquals(Map.of("name", "Registro de Atrasos", "email", "eu@exemplo.com"),
+                semRemetente.corpoBrevo("a", "b", "c", new byte[0]).get("sender"));
         EmailService brevo = new EmailService("brevo", "", new Config("eu@exemplo.com", "remetente@exemplo.com"));
         assertTrue(brevo.configurado());
         Map<String, Object> corpo = brevo.corpoBrevo("a", "b", "backup.xlsx", new byte[]{1, 2, 3});

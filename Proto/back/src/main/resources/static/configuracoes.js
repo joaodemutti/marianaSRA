@@ -4,10 +4,9 @@
 
     var lista = document.getElementById('lista-autenticadores');
     var form = document.getElementById('form-config');
+    var formSenha = document.getElementById('form-senha-planilhas');
     var campos = {
-        senha: document.getElementById('senha-arquivo'),
         destino: document.getElementById('email-destino'),
-        remetente: document.getElementById('email-remetente'),
         retencao: document.getElementById('retencao'),
         intervalo: document.getElementById('intervalo')
     };
@@ -29,17 +28,15 @@
         if (c.senhaArquivoIlegivel) {
             ajudaSenha.textContent = 'A senha salva não pode mais ser lida (a senha mestra mudou). Defina de novo.';
         } else if (c.senhaArquivoConfigurada) {
-            ajudaSenha.textContent = 'Configurada. Deixe em branco para manter; ao trocar, os backups antigos continuam com a senha antiga.';
+            ajudaSenha.textContent = 'Configurada. Ela é pedida para fazer backup e protege os arquivos. Ao trocar, os backups antigos continuam abrindo só com a senha antiga.';
         } else {
-            ajudaSenha.textContent = 'Não configurada: as planilhas saem sem senha e não vão por e-mail. Mínimo de 8 caracteres.';
+            ajudaSenha.textContent = 'Não configurada: defina para poder fazer backup. Trocar exige a senha mestra.';
         }
         document.getElementById('ajuda-chave').textContent = c.chaveApiEmail
             ? 'Envio pela ' + c.provedorEmail + ' (chave configurada no Render).'
                 + (c.provedorEmail === 'Resend' ? ' Sem domínio próprio, a Resend só entrega no e-mail da sua conta Resend.' : '')
             : 'Falta a chave RESEND_API_KEY ou BREVO_API_KEY no Render (credencial do serviço de e-mail; não fica no banco).';
-        campos.senha.value = '';
         campos.destino.value = c.emailDestino || '';
-        campos.remetente.value = c.emailRemetente || '';
         campos.retencao.value = c.retencaoDias;
         campos.intervalo.value = c.intervaloDias;
 
@@ -88,11 +85,9 @@
         evento.preventDefault();
         var dados = {
             emailDestino: campos.destino.value.trim(),
-            emailRemetente: campos.remetente.value.trim(),
             retencaoDias: campos.retencao.value,
             intervaloDias: campos.intervalo.value
         };
-        if (campos.senha.value) dados.senhaArquivo = campos.senha.value;
         fetch('/api/configuracoes', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -108,6 +103,40 @@
             });
         }).catch(function () {
             mostrar('feedback-config', 'Falha de conexão ao salvar.', 'erro-rede');
+        });
+    });
+
+    formSenha.addEventListener('submit', function (evento) {
+        evento.preventDefault();
+        var mestra = document.getElementById('senha-mestra');
+        var nova = document.getElementById('nova-senha-arquivo');
+        var confirma = document.getElementById('confirma-senha-arquivo');
+        if (!mestra.value || !nova.value) {
+            mostrar('feedback-senha', 'Preencha a senha mestra e a nova senha.', 'erro-validacao');
+            return;
+        }
+        if (nova.value !== confirma.value) {
+            mostrar('feedback-senha', 'As duas senhas novas não são iguais.', 'erro-validacao');
+            return;
+        }
+        fetch('/api/configuracoes/senha-planilhas', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ senhaMestra: mestra.value, novaSenha: nova.value })
+        }).then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (dados) {
+                mestra.value = '';
+                if (!r.ok) {
+                    mostrar('feedback-senha', dados.mensagem || 'Não foi possível trocar a senha.', 'erro-validacao');
+                    return;
+                }
+                nova.value = '';
+                confirma.value = '';
+                mostrar('feedback-senha', 'Senha das planilhas trocada.', 'sucesso');
+                carregar();
+            });
+        }).catch(function () {
+            mostrar('feedback-senha', 'Falha de conexão.', 'erro-rede');
         });
     });
 

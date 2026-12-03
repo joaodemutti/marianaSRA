@@ -6,6 +6,8 @@ import com.senai.mariana.repositories.ConfiguracaoRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -107,23 +109,35 @@ public class ConfiguracaoService {
         return m;
     }
 
+    /** Confere (em tempo constante) a senha das planilhas digitada para fazer backup. */
+    public boolean senhaArquivoConfere(String tentativa) {
+        String atual = senhaArquivo();
+        if (tentativa == null || atual.length() < TAMANHO_MINIMO_SENHA_ARQUIVO) return false;
+        return MessageDigest.isEqual(atual.getBytes(StandardCharsets.UTF_8), tentativa.getBytes(StandardCharsets.UTF_8));
+    }
+
     // ---------- Gravação ----------
 
     /**
-     * Atualiza o que veio preenchido. "senhaArquivo" vazia mantém a atual.
+     * Define a senha das planilhas. Quem chama precisa ter conferido a senha
+     * mestra antes (ver ConfiguracaoController).
+     */
+    public void trocarSenhaArquivo(String nova) {
+        if (nova == null || nova.length() < TAMANHO_MINIMO_SENHA_ARQUIVO) {
+            throw new ConfiguracaoInvalida("A senha das planilhas precisa de pelo menos "
+                    + TAMANHO_MINIMO_SENHA_ARQUIVO + " caracteres.");
+        }
+        if (!senhaMestra.configurada()) throw new ConfiguracaoInvalida("Senha mestra não configurada.");
+        gravar(SENHA_ARQUIVO, senhaMestra.cifrar(nova));
+    }
+
+    /**
+     * Atualiza e-mails e prazos com o que veio preenchido. A senha das
+     * planilhas não muda por aqui (exige a senha mestra: trocarSenhaArquivo).
      * E-mails vazios apagam o valor salvo (volta ao do ambiente, se houver).
      */
     public void atualizar(Map<String, Object> dados) {
         if (dados == null) return;
-        Object senha = dados.get("senhaArquivo");
-        if (senha instanceof String s && !s.isEmpty()) {
-            if (s.length() < TAMANHO_MINIMO_SENHA_ARQUIVO) {
-                throw new ConfiguracaoInvalida("A senha das planilhas precisa de pelo menos "
-                        + TAMANHO_MINIMO_SENHA_ARQUIVO + " caracteres.");
-            }
-            if (!senhaMestra.configurada()) throw new ConfiguracaoInvalida("Senha mestra não configurada.");
-            gravar(SENHA_ARQUIVO, senhaMestra.cifrar(s));
-        }
         if (dados.containsKey("emailDestino")) gravarEmail(EMAIL_DESTINO, dados.get("emailDestino"), "destino");
         if (dados.containsKey("emailRemetente")) gravarEmail(EMAIL_REMETENTE, dados.get("emailRemetente"), "remetente");
         if (dados.containsKey("retencaoDias")) gravar(RETENCAO_DIAS, String.valueOf(dias(dados.get("retencaoDias"), "retenção")));

@@ -48,6 +48,32 @@ public class ConfiguracaoController {
         }
     }
 
+    /** Troca a senha das planilhas de backup: exige a senha mestra. */
+    @PostMapping("/senha-planilhas")
+    public ResponseEntity<Map<String, Object>> trocarSenhaPlanilhas(@RequestBody(required = false) Map<String, String> dados,
+                                                                    HttpServletRequest req) {
+        String mestra = dados == null ? null : dados.get("senhaMestra");
+        String nova = dados == null ? null : dados.get("novaSenha");
+        AutenticacaoService.Situacao s = autenticacao.conferirSenhaMestra(mestra, ClienteHttp.ip(req));
+        return switch (s) {
+            case OK -> {
+                try {
+                    config.trocarSenhaArquivo(nova);
+                    yield ResponseEntity.ok(Map.of("status", "ok", "mensagem", "Senha das planilhas trocada."));
+                } catch (ConfiguracaoService.ConfiguracaoInvalida e) {
+                    yield ResponseEntity.badRequest().body(Map.of("status", "invalido", "mensagem", e.getMessage()));
+                }
+            }
+            case BLOQUEADO -> ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("status", "bloqueado", "mensagem", "Muitas tentativas erradas. Tente mais tarde."));
+            case NAO_CONFIGURADO -> ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("status", "nao_configurado", "mensagem", "Senha mestra não configurada no servidor."));
+            // 403 e não 401: a pessoa está logada, só errou a senha (401 manda a tela para o login).
+            default -> ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("status", "invalido", "mensagem", "Senha mestra incorreta."));
+        };
+    }
+
     /** Remove um app autenticador (corta o acesso de quem o usa, inclusive sessões abertas). */
     @DeleteMapping("/autenticadores/{id}")
     public ResponseEntity<Map<String, Object>> removerAutenticador(@PathVariable int id) {

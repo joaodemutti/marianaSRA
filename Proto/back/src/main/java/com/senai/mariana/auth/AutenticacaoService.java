@@ -217,6 +217,21 @@ public class AutenticacaoService {
         return new Resultado(Situacao.OK, 0, criarSessao(a.getId()));
     }
 
+    /**
+     * Confere a senha mestra para ações sensíveis (ex.: trocar a senha das
+     * planilhas). Erros contam para o mesmo bloqueio do login.
+     */
+    public synchronized Situacao conferirSenhaMestra(String senha, String ip) {
+        if (!configurado()) return Situacao.NAO_CONFIGURADO;
+        String chaveIp = ip == null ? "?" : ip;
+        if (bloqueio(chaveIp) > 0) return Situacao.BLOQUEADO;
+        if (!senhaMestra.confere(senha)) {
+            registrarFalha(chaveIp);
+            return Situacao.INVALIDO;
+        }
+        return Situacao.OK;
+    }
+
     // ---------- Gestão ----------
 
     public List<Map<String, Object>> listar() {

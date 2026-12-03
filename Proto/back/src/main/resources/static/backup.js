@@ -3,6 +3,8 @@
     'use strict';
 
     var botao = document.getElementById('btn-backup');
+    var formBackup = document.getElementById('form-backup');
+    var senhaBackup = document.getElementById('senha-backup');
     var feedback = document.getElementById('feedback-backup');
     var formApagar = document.getElementById('form-apagar');
     var lista = document.getElementById('lista-backups');
@@ -40,7 +42,7 @@
             config.innerHTML = '';
             config.appendChild(item(s.senhaArquivoConfigurada
                 ? 'Planilha protegida pela senha das planilhas.'
-                : 'Planilha sem senha: defina a senha das planilhas em Configurações para protegê-la e poder enviar por e-mail.',
+                : 'Senha das planilhas não definida: defina em Configurações (com a senha mestra) para poder fazer backup.',
                 s.senhaArquivoConfigurada));
             config.appendChild(item(s.emailConfigurado
                 ? 'E-mail configurado: backups vão para ' + s.emailDestino + '.'
@@ -81,12 +83,28 @@
         return m ? m[1] : 'backup.xlsx';
     }
 
-    botao.addEventListener('click', function () {
+    formBackup.addEventListener('submit', function (evento) {
+        evento.preventDefault();
+        if (!senhaBackup.value) {
+            mostrar('Digite a senha das planilhas para fazer o backup.', 'erro-validacao');
+            senhaBackup.focus();
+            return;
+        }
         botao.disabled = true;
         formApagar.hidden = true;
         mostrar('Gerando o backup...', 'sucesso');
-        fetch('/api/backup', { method: 'POST' }).then(function (r) {
-            if (!r.ok) throw new Error('status ' + r.status);
+        fetch('/api/backup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ senhaArquivo: senhaBackup.value })
+        }).then(function (r) {
+            if (!r.ok) {
+                return r.json().catch(function () { return {}; }).then(function (dados) {
+                    mostrar(dados.mensagem || 'Não foi possível gerar o backup.', 'erro-validacao');
+                    if (r.status === 403) { senhaBackup.value = ''; senhaBackup.focus(); }
+                });
+            }
+            senhaBackup.value = '';
             return r.blob().then(function (arquivo) {
                 // Download pelo navegador
                 var url = URL.createObjectURL(arquivo);

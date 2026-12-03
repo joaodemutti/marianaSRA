@@ -21,9 +21,13 @@ import java.util.Map;
  * no Render:
  *
  * - Resend (RESEND_API_KEY), o mais simples: sem domínio próprio, envia de
- *   onboarding@resend.dev e só para o e-mail da conta Resend. O remetente
- *   pode ficar em branco.
- * - Brevo (BREVO_API_KEY): exige um remetente verificado na Brevo.
+ *   onboarding@resend.dev e só para o e-mail da conta Resend.
+ * - Brevo (BREVO_API_KEY): o remetente precisa estar verificado na Brevo;
+ *   sem remetente configurado, usa o próprio e-mail de destino (o e-mail da
+ *   conta Brevo já vem verificado).
+ *
+ * O remetente é opcional (variável BACKUP_EMAIL_REMETENTE); a tela só pede o
+ * e-mail de destino.
  *
  * Se as duas chaves existirem, usa a Resend. Destino e remetente vêm da tela
  * Configurações.
@@ -67,9 +71,8 @@ public class EmailService {
     }
 
     public boolean configurado() {
-        if (!chaveApiConfigurada() || config == null || !config.emailDestino().contains("@")) return false;
-        // Na Resend o remetente pode ficar em branco (usa onboarding@resend.dev).
-        return "Resend".equals(provedor()) || config.emailRemetente().contains("@");
+        // Basta o destino: o remetente tem padrão nos dois provedores.
+        return chaveApiConfigurada() && config != null && config.emailDestino().contains("@");
     }
 
     /** Destino com parte do endereço oculta, para mostrar na tela. */
@@ -114,7 +117,8 @@ public class EmailService {
     /** Corpo para a API da Brevo (separado para teste). */
     Map<String, Object> corpoBrevo(String assunto, String html, String nomeAnexo, byte[] anexo) {
         return Map.of(
-                "sender", Map.of("name", NOME_REMETENTE, "email", config.emailRemetente()),
+                "sender", Map.of("name", NOME_REMETENTE, "email",
+                        config.emailRemetente().contains("@") ? config.emailRemetente() : config.emailDestino()),
                 "to", List.of(Map.of("email", config.emailDestino())),
                 "subject", assunto,
                 "htmlContent", html,

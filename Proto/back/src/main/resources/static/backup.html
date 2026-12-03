@@ -23,8 +23,15 @@
                         computador, importe-a na tela "Importar Alunos" (importar de novo não duplica nada).
                     </p>
                 </div>
-                <button type="button" id="btn-backup" class="btn-submit">Fazer backup agora</button>
             </div>
+
+            <form id="form-backup" class="backup-fazer" novalidate>
+                <div class="input-group">
+                    <label for="senha-backup">Senha das planilhas (a mesma que vai proteger o arquivo):</label>
+                    <input type="password" id="senha-backup" autocomplete="off" required>
+                </div>
+                <button type="submit" id="btn-backup" class="btn-submit">Fazer backup agora</button>
+            </form>
 
             <div class="resumo">
                 <div class="resumo-item">
