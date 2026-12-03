@@ -65,8 +65,9 @@ function tocarBipDeEscuta() {
     }
 }
 
-// Fala um texto e executa um callback quando a fala terminar
-function falarComCallback(texto, callbackAposFalar) {
+// Fala um texto e executa um callback quando a fala terminar.
+// Fora do modo de voz não fala nada, a não ser com falarMesmoSemModoVoz.
+function falarComCallback(texto, callbackAposFalar, falarMesmoSemModoVoz) {
     if (!texto) {
         if (callbackAposFalar) callbackAposFalar();
         return;
@@ -80,7 +81,7 @@ function falarComCallback(texto, callbackAposFalar) {
     window.speechSynthesis.cancel();
     pararEscuta();
 
-    if (!modoVozAtivado) {
+    if (!modoVozAtivado && !falarMesmoSemModoVoz) {
         if (callbackAposFalar) callbackAposFalar();
         return;
     }
@@ -122,6 +123,11 @@ function falarComCallback(texto, callbackAposFalar) {
 // Função de fala simples para feedback pontual
 function falar(texto) {
     falarComCallback(texto, null);
+}
+
+// Fala sempre, com ou sem modo de voz (ex.: resultado da leitura da carteirinha).
+function falarSempre(texto) {
+    falarComCallback(texto, null, true);
 }
 
 // === SISTEMA AVANÇADO DE RECONHECIMENTO DE VOZ (SPEECH-TO-TEXT) ===
@@ -749,7 +755,8 @@ function aplicarAlunoIdentificado(aluno, mensagem) {
         });
     } else {
         if (tipoInput) tipoInput.focus();
-        falar(`${mensagem} Selecione o tipo de registro e envie.`);
+        // O resultado da leitura é falado sempre, mesmo sem o modo de voz.
+        falarSempre(modoVozAtivado ? `${mensagem} Selecione o tipo de registro e envie.` : mensagem);
     }
 }
 

@@ -21,6 +21,11 @@ import java.util.*;
 /**
  * Serviço responsável por importar alunos e turmas a partir de planilhas (.xlsx, .xls ou .csv).
  * Colunas esperadas: Nº de Matrícula, Nome, CPF, Tipo de Curso, Curso, Turma.
+ *
+ * A importação é idempotente: importar a mesma planilha de novo não cria nem
+ * altera nada (os alunos aparecem como "sem alterações"). Os alunos são
+ * localizados por CPF ou matrícula, e dados que não vêm da planilha (como o
+ * código da carteirinha e os registros de ponto) são preservados.
  */
 @Service
 public class ImportacaoPlanilhaService {
@@ -53,17 +58,21 @@ public class ImportacaoPlanilhaService {
 
         int inseridos = 0;
         int atualizados = 0;
+        int semAlteracao = 0;
         int turmasCriadas = 0;
         int linhasLidas = 0;
         List<Map<String, Object>> erros = new ArrayList<>();
         Map<String, Turma> cacheTurmas = new HashMap<>();
+        // Linha da planilha em que cada CPF/matrícula apareceu primeiro.
+        Map<String, Integer> linhaPorCpf = new HashMap<>();
+        Map<String, Integer> linhaPorMatricula = new HashMap<>();
 
         for (int i = 1; i < linhas.size(); i++) {
             List<String> linha = linhas.get(i);
             int numeroLinha = i + 1;
 
             String matricula = valorColuna(linha, indices.get("matricula"));
-            String nome = valorColuna(linha, indices.get("nome"));
+            String nome = valorColuna(linha, indices.get("nome")).replaceAll("\\s+", " ");
             String cpfRaw = valorColuna(linha, indices.get("cpf"));
             String tipoCurso = valorColuna(linha, indices.get("tipoCurso"));
             String curso = valorColuna(linha, indices.get("curso"));
@@ -82,6 +91,17 @@ public class ImportacaoPlanilhaService {
                 erros.add(criarErro(numeroLinha, erroValidacao));
                 continue;
             }
+
+            // Mesmo aluno repetido na planilha: só a primeira linha vale, senão o
+            // resultado dependeria da ordem das linhas.
+            Integer linhaAnterior = linhaPorCpf.containsKey(cpf) ? linhaPorCpf.get(cpf) : linhaPorMatricula.get(matricula);
+            if (linhaAnterior != null) {
+                erros.add(criarErro(numeroLinha, "Aluno repetido na planilha (mesmo CPF ou matrícula da linha "
+                        + linhaAnterior + "). Linha ignorada."));
+                continue;
+            }
+            linhaPorCpf.put(cpf, numeroLinha);
+            linhaPorMatricula.put(matricula, numeroLinha);
 
             String chaveTurma = (tipoCurso + "|" + curso + "|" + codigoTurma).toLowerCase(Locale.ROOT);
             Turma turma = cacheTurmas.get(chaveTurma);
@@ -110,6 +130,11 @@ public class ImportacaoPlanilhaService {
             if (aluno == null) {
                 alunoRepository.save(new Aluno(matricula, nome, cpf, turma));
                 inseridos++;
+            } else if (aluno.getMatricula().equals(matricula)
+                    && aluno.getNome().equals(nome)
+                    && aluno.getCpf().equals(cpf)
+                    && aluno.getTurma().getId().equals(turma.getId())) {
+                semAlteracao++;
             } else {
                 aluno.setMatricula(matricula);
                 aluno.setNome(nome);
@@ -125,6 +150,7 @@ public class ImportacaoPlanilhaService {
         resumo.put("linhasLidas", linhasLidas);
         resumo.put("inseridos", inseridos);
         resumo.put("atualizados", atualizados);
+        resumo.put("semAlteracao", semAlteracao);
         resumo.put("turmasCriadas", turmasCriadas);
         resumo.put("erros", erros);
         return resumo;

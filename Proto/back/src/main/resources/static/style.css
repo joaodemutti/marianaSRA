@@ -380,6 +380,10 @@ tbody tr:nth-child(even) {
     grid-template-columns: repeat(4, 1fr);
 }
 
+.resumo--cinco {
+    grid-template-columns: repeat(5, 1fr);
+}
+
 @media print {
     .admin-nav,
     header,
@@ -431,7 +435,8 @@ tbody tr:nth-child(even) {
     }
 
     .resumo,
-    .resumo--quatro {
+    .resumo--quatro,
+    .resumo--cinco {
         grid-template-columns: 1fr;
         margin: 24px 0;
     }

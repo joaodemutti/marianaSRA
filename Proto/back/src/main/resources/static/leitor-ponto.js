@@ -11,6 +11,9 @@
  * Encontrado o aluno, preenche o formulário e segue o fluxo normal
  * (tipo de registro e envio), inclusive no modo de voz.
  *
+ * O resultado de cada leitura (nome do aluno ou "não encontrado") é falado
+ * sempre, com ou sem o modo de acessibilidade.
+ *
  * Cada resultado é mostrado na tela e falado no modo de acessibilidade.
  */
 (function () {
@@ -42,7 +45,9 @@
         },
         barras: {
             titulo: 'Vincular carteirinha',
-            instrucao: 'Carteirinha não cadastrada. Agora leia o código de barras da carteirinha, alinhando-o com a linha vermelha.',
+            // Falado sempre: é o resultado da leitura do QR.
+            anuncio: 'Aluno não encontrado. Leia o código de barras da carteirinha ou procure a administração.',
+            instrucao: 'Aluno não encontrado. Leia o código de barras da carteirinha, alinhando-o com a linha vermelha, ou procure a administração.',
             guia: 'barras',
             formatos: FORMATOS_BARRAS
         },
@@ -62,13 +67,28 @@
     MENSAGENS_ERRO[ERROS.TEMPO_ESGOTADO] = 'Nenhum código foi reconhecido. Tente aproximar ou iluminar melhor o código.';
     MENSAGENS_ERRO[ERROS.ERRO_DESCONHECIDO] = 'Não foi possível ler o código. Tente novamente.';
     var ERRO_REDE = 'Não foi possível consultar o servidor. Verifique a conexão e tente novamente.';
+    var ALUNO_NAO_ENCONTRADO = 'Aluno não encontrado. Procure a administração.';
 
     // Uma sessão vai da abertura até o fechamento do modal; fechar cancela tudo.
     var sessao = null;
 
-    // --- Fala (só soa no modo de acessibilidade; funções definidas em app.js) ---
+    // --- Fala (funções definidas em app.js) ---
+    // falar: só no modo de acessibilidade. anunciar: sempre (resultado da leitura).
     function falar(texto) {
         if (typeof window.falar === 'function') window.falar(texto);
+    }
+
+    function anunciar(texto) {
+        if (typeof window.falarSempre === 'function') window.falarSempre(texto);
+    }
+
+    // O Safari do iOS só deixa o site falar se a primeira fala nascer de um toque.
+    // Chamado no clique do botão, "destrava" a fala para o resultado da leitura.
+    function destravarFala() {
+        if (!window.speechSynthesis || typeof SpeechSynthesisUtterance !== 'function') return;
+        var silencio = new SpeechSynthesisUtterance(' ');
+        silencio.volume = 0;
+        window.speechSynthesis.speak(silencio);
     }
 
     function mostrar(texto, falarTambem) {
@@ -76,11 +96,13 @@
         if (falarTambem) falar(texto);
     }
 
-    // Estado final de erro: câmera fechada, mensagem no modal e na tela, e fala.
-    function encerrarComErro(texto) {
+    // Estado final de erro: câmera fechada, mensagem no modal e na tela, e fala
+    // (sempre, se for o resultado da leitura; senão, só no modo de voz).
+    function encerrarComErro(texto, falarSempre) {
         camera.hidden = true;
         botaoFechar.textContent = 'Fechar';
-        mostrar(texto, true);
+        mostrar(texto, !falarSempre);
+        if (falarSempre) anunciar(texto);
         if (typeof window.mostrarFeedback === 'function') window.mostrarFeedback(texto, 'erro-validacao');
     }
 
@@ -92,6 +114,7 @@
 
     function abrirSessao(botao) {
         if (typeof window.pausarAssistenteDeVoz === 'function') window.pausarAssistenteDeVoz();
+        destravarFala();
         var s = { controle: new AbortController(), botao: botao };
         sessao = s;
         botaoFechar.textContent = 'Cancelar';
@@ -116,11 +139,7 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ cpf: cpf })
-            }).then(function (r) {
-                if (!r) return;
-                if (r.ok && r.dados.aluno) return concluir(s, r.dados);
-                encerrarComErro(r.dados.mensagem || ERRO_REDE);
-            });
+            }).then(function (r) { tratarRespostaPorCpf(s, r); });
         });
     }
 
@@ -129,7 +148,12 @@
         titulo.textContent = modo.titulo;
         guia.className = 'modal-leitor__guia modal-leitor__guia--' + modo.guia;
         camera.hidden = false;
-        mostrar(modo.instrucao, true);
+        if (modo.anuncio) {
+            mostrar(modo.instrucao, false);
+            anunciar(modo.anuncio);
+        } else {
+            mostrar(modo.instrucao, true);
+        }
 
         return LeitorCodigoBarras.ler({ video: video, signal: s.controle.signal, formatos: modo.formatos })
             .then(function (resultado) {
@@ -166,12 +190,17 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ codigo: codigo, cpf: cpf })
-            }).then(function (r) {
-                if (!r) return;
-                if (r.ok && r.dados.aluno) return concluir(s, r.dados);
-                encerrarComErro(r.dados.mensagem || ERRO_REDE);
-            });
+            }).then(function (r) { tratarRespostaPorCpf(s, r); });
         });
+    }
+
+    // Resposta das buscas pelo CPF do código de barras (direto ou no vínculo).
+    function tratarRespostaPorCpf(s, r) {
+        if (!r) return;
+        if (r.ok && r.dados.aluno) return concluir(s, r.dados);
+        if (r.status === 404) return encerrarComErro(ALUNO_NAO_ENCONTRADO, true);
+        if (r.dados.status === 'cpf_invalido') return encerrarComErro(r.dados.mensagem, true);
+        encerrarComErro(r.dados.mensagem || ERRO_REDE);
     }
 
     // Aluno identificado: fecha o modal e devolve o fluxo ao formulário (app.js).

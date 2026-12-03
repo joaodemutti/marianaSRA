@@ -10,6 +10,7 @@ const resumoLinhas = document.querySelector("#resumo-linhas");
 const resumoInseridos = document.querySelector("#resumo-inseridos");
 const resumoAtualizados = document.querySelector("#resumo-atualizados");
 const resumoTurmas = document.querySelector("#resumo-turmas");
+const resumoSemAlteracao = document.querySelector("#resumo-sem-alteracao");
 const boxErros = document.querySelector("#box-erros-importacao");
 const listaErros = document.querySelector("#lista-erros-importacao");
 
@@ -153,6 +154,7 @@ formImportacao.addEventListener("submit", async (event) => {
         resumoLinhas.textContent = dados.linhasLidas ?? 0;
         resumoInseridos.textContent = dados.inseridos ?? 0;
         resumoAtualizados.textContent = dados.atualizados ?? 0;
+        if (resumoSemAlteracao) resumoSemAlteracao.textContent = dados.semAlteracao ?? 0;
         resumoTurmas.textContent = dados.turmasCriadas ?? 0;
         resumoImportacao.hidden = false;
 
