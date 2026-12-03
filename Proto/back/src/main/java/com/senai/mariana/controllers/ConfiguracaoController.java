@@ -37,9 +37,13 @@ public class ConfiguracaoController {
         return m;
     }
 
+    /** Salva e-mail de destino e prazos do backup: exige a senha mestra (quem muda o destino recebe os backups). */
     @PutMapping
     public ResponseEntity<Map<String, Object>> salvar(@RequestBody(required = false) Map<String, Object> dados,
                                                       HttpServletRequest req) {
+        Object mestra = dados == null ? null : dados.get("senhaMestra");
+        ResponseEntity<Map<String, Object>> recusa = recusaSenhaMestra(mestra instanceof String m ? m : null, req);
+        if (recusa != null) return recusa;
         try {
             config.atualizar(dados);
             return ResponseEntity.ok(ler(req));
@@ -48,22 +52,10 @@ public class ConfiguracaoController {
         }
     }
 
-    /** Troca a senha das planilhas de backup: exige a senha mestra. */
-    @PostMapping("/senha-planilhas")
-    public ResponseEntity<Map<String, Object>> trocarSenhaPlanilhas(@RequestBody(required = false) Map<String, String> dados,
-                                                                    HttpServletRequest req) {
-        String mestra = dados == null ? null : dados.get("senhaMestra");
-        String nova = dados == null ? null : dados.get("novaSenha");
-        AutenticacaoService.Situacao s = autenticacao.conferirSenhaMestra(mestra, ClienteHttp.ip(req));
-        return switch (s) {
-            case OK -> {
-                try {
-                    config.trocarSenhaArquivo(nova);
-                    yield ResponseEntity.ok(Map.of("status", "ok", "mensagem", "Senha das planilhas trocada."));
-                } catch (ConfiguracaoService.ConfiguracaoInvalida e) {
-                    yield ResponseEntity.badRequest().body(Map.of("status", "invalido", "mensagem", e.getMessage()));
-                }
-            }
+    /** null se a senha mestra conferiu; senão, a resposta de recusa. */
+    private ResponseEntity<Map<String, Object>> recusaSenhaMestra(String senhaMestra, HttpServletRequest req) {
+        return switch (autenticacao.conferirSenhaMestra(senhaMestra, ClienteHttp.ip(req))) {
+            case OK -> null;
             case BLOQUEADO -> ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                     .body(Map.of("status", "bloqueado", "mensagem", "Muitas tentativas erradas. Tente mais tarde."));
             case NAO_CONFIGURADO -> ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
@@ -72,6 +64,22 @@ public class ConfiguracaoController {
             default -> ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("status", "invalido", "mensagem", "Senha mestra incorreta."));
         };
+    }
+
+    /** Troca a senha das planilhas de backup: exige a senha mestra. */
+    @PostMapping("/senha-planilhas")
+    public ResponseEntity<Map<String, Object>> trocarSenhaPlanilhas(@RequestBody(required = false) Map<String, String> dados,
+                                                                    HttpServletRequest req) {
+        String mestra = dados == null ? null : dados.get("senhaMestra");
+        String nova = dados == null ? null : dados.get("novaSenha");
+        ResponseEntity<Map<String, Object>> recusa = recusaSenhaMestra(mestra, req);
+        if (recusa != null) return recusa;
+        try {
+            config.trocarSenhaArquivo(nova);
+            return ResponseEntity.ok(Map.of("status", "ok", "mensagem", "Senha das planilhas trocada."));
+        } catch (ConfiguracaoService.ConfiguracaoInvalida e) {
+            return ResponseEntity.badRequest().body(Map.of("status", "invalido", "mensagem", e.getMessage()));
+        }
     }
 
     /** Remove um app autenticador (corta o acesso de quem o usa, inclusive sessões abertas). */

@@ -35,6 +35,17 @@ class BackupSenhaRotasTests {
         return http.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
     }
 
+    private HttpResponse<String> put(String corpo, String cookie, String ip) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + porta + "/api/configuracoes"))
+                .header("Content-Type", "application/json").header("Cookie", cookie).header("X-Forwarded-For", ip)
+                .PUT(HttpRequest.BodyPublishers.ofString(corpo)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> get(String caminho, String cookie) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + porta + caminho))
+                .header("Cookie", cookie).GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     private String texto(HttpResponse<byte[]> r) {
         return new String(r.body(), java.nio.charset.StandardCharsets.UTF_8);
     }
@@ -65,12 +76,18 @@ class BackupSenhaRotasTests {
         assertEquals(200, post("/api/configuracoes/senha-planilhas",
                 "{\"senhaMestra\":\"" + MESTRA + "\",\"novaSenha\":\"senha-das-planilhas\"}", cookie, ip).statusCode());
 
-        // A tela geral de configurações não troca a senha (o campo é ignorado)
-        HttpRequest put = HttpRequest.newBuilder(URI.create("http://localhost:" + porta + "/api/configuracoes"))
-                .header("Content-Type", "application/json").header("Cookie", cookie)
-                .PUT(HttpRequest.BodyPublishers.ofString("{\"senhaArquivo\":\"tentativa-sem-mestra\"}")).build();
-        assertEquals(200, http.send(put, HttpResponse.BodyHandlers.ofString()).statusCode());
-        assertEquals(403, post("/api/backup", "{\"senhaArquivo\":\"tentativa-sem-mestra\"}", cookie, ip).statusCode());
+        // E-mail e prazos: salvar exige a senha mestra
+        assertEquals(403, put("{\"emailDestino\":\"invasor@exemplo.com\"}", cookie, ip).statusCode());
+        assertEquals(403, put("{\"senhaMestra\":\"errada-errada-1\",\"emailDestino\":\"invasor@exemplo.com\"}", cookie, ip).statusCode());
+        HttpResponse<String> semMestra = get("/api/configuracoes", cookie);
+        assertFalse(semMestra.body().contains("invasor@exemplo.com"), semMestra.body());
+        HttpResponse<String> ok = put("{\"senhaMestra\":\"" + MESTRA + "\",\"emailDestino\":\"backups@exemplo.com\",\"retencaoDias\":\"10\"}", cookie, ip);
+        assertEquals(200, ok.statusCode(), ok.body());
+        assertTrue(ok.body().contains("backups@exemplo.com") && ok.body().contains("\"retencaoDias\":10"), ok.body());
+
+        // O formulário geral não troca a senha das planilhas (o campo é ignorado)
+        assertEquals(200, put("{\"senhaMestra\":\"" + MESTRA + "\",\"senhaArquivo\":\"tentativa-pelo-formulario\"}", cookie, ip).statusCode());
+        assertEquals(403, post("/api/backup", "{\"senhaArquivo\":\"tentativa-pelo-formulario\"}", cookie, ip).statusCode());
 
         // Backup: senha errada recusada; certa gera o arquivo criptografado
         HttpResponse<byte[]> errada = post("/api/backup", "{\"senhaArquivo\":\"outra-senha\"}", cookie, ip);

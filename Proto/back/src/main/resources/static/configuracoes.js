@@ -83,7 +83,14 @@
 
     form.addEventListener('submit', function (evento) {
         evento.preventDefault();
+        var mestra = document.getElementById('senha-mestra-config');
+        if (!mestra.value) {
+            mostrar('feedback-config', 'Digite a senha mestra para salvar.', 'erro-validacao');
+            mestra.focus();
+            return;
+        }
         var dados = {
+            senhaMestra: mestra.value,
             emailDestino: campos.destino.value.trim(),
             retencaoDias: campos.retencao.value,
             intervaloDias: campos.intervalo.value
@@ -94,6 +101,7 @@
             body: JSON.stringify(dados)
         }).then(function (r) {
             return r.json().then(function (c) {
+                mestra.value = '';
                 if (!r.ok) {
                     mostrar('feedback-config', c.mensagem || 'Não foi possível salvar.', 'erro-validacao');
                     return;
