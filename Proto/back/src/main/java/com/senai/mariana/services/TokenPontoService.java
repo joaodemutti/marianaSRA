@@ -1,6 +1,7 @@
 package com.senai.mariana.services;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Mac;
@@ -30,6 +31,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TokenPontoService {
 
     public static final Duration VALIDADE = Duration.ofMinutes(5);
+    /** O token viaja só neste cookie HttpOnly: o JavaScript da página nunca o vê. */
+    public static final String COOKIE = "mariana_ponto";
+    static final String CAMINHO_COOKIE = "/api/frequencia/ponto";
 
     private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder B64_DEC = Base64.getUrlDecoder();
@@ -48,6 +52,17 @@ public class TokenPontoService {
     public TokenPontoService(Clock clock) {
         this.clock = clock;
         random.nextBytes(chave);
+    }
+
+    /** Cookie HttpOnly com o token (ou vazio, para apagar), restrito ao endereço de registro. */
+    public static ResponseCookie cookie(String token, boolean https) {
+        return ResponseCookie.from(COOKIE, token == null ? "" : token)
+                .httpOnly(true)
+                .secure(https)
+                .sameSite("Strict")
+                .path(CAMINHO_COOKIE)
+                .maxAge(token == null ? Duration.ZERO : VALIDADE)
+                .build();
     }
 
     public String emitir(int alunoId) {

@@ -87,9 +87,8 @@ class ImportacaoEPresencaTests {
 
         Integer alunoId = alunoRepository.findByCpf("12345678910").orElseThrow().getId();
         ResponseEntity<Map<String, Object>> respostaPost = presencaController.registrarPonto(Map.of(
-                "token", tokenPontoService.emitir(alunoId),
                 "tipo", "Atraso"
-        ));
+        ), TokenPontoTests.comToken(tokenPontoService.emitir(alunoId)));
 
         assertEquals(HttpStatus.OK, respostaPost.getStatusCode());
         assertNotNull(respostaPost.getBody());

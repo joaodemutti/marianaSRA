@@ -1,10 +1,13 @@
 package com.senai.mariana.controllers;
 
+import com.senai.mariana.auth.ClienteHttp;
 import com.senai.mariana.models.Aluno;
 import com.senai.mariana.models.RegistroAtraso;
 import com.senai.mariana.repositories.AlunoRepository;
 import com.senai.mariana.repositories.RegistroAtrasoRepository;
 import com.senai.mariana.services.TokenPontoService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -50,25 +53,29 @@ public class PresencaController {
 
     /**
      * Registra o ponto do aluno identificado pela carteirinha. Exige o token de
-     * ponto devolvido na identificação (uso único, válido por poucos minutos).
-     * Data e horário são os do servidor, no fuso da escola.
+     * ponto do cookie HttpOnly criado na identificação (uso único, válido por
+     * poucos minutos); o cookie é apagado na resposta. Data e horário são os
+     * do servidor, no fuso da escola.
      */
     @PostMapping("/ponto")
-    public ResponseEntity<Map<String, Object>> registrarPonto(@RequestBody(required = false) Map<String, String> dados) {
-        String token = dados == null ? null : dados.get("token");
+    public ResponseEntity<Map<String, Object>> registrarPonto(@RequestBody(required = false) Map<String, String> dados,
+                                                              HttpServletRequest req) {
+        String token = ClienteHttp.cookie(req, TokenPontoService.COOKIE);
+        String apagarCookie = TokenPontoService.cookie(null, ClienteHttp.https(req)).toString();
         Optional<Aluno> aluno = tokenPontoService.consumir(token).flatMap(alunoRepository::findById);
         if (aluno.isEmpty()) {
-            return responderErro(HttpStatus.UNAUTHORIZED,
+            ResponseEntity<Map<String, Object>> erro = responderErro(HttpStatus.UNAUTHORIZED,
                     "Identificação expirada ou inválida. Leia a carteirinha novamente.");
+            return ResponseEntity.status(erro.getStatusCode()).header(HttpHeaders.SET_COOKIE, apagarCookie).body(erro.getBody());
         }
 
         LocalDateTime agora = LocalDateTime.now(clock);
         RegistroAtraso registro = new RegistroAtraso();
         registro.setAluno(aluno.get());
-        registro.setTipo(normalizarTipo(dados.get("tipo")));
+        registro.setTipo(normalizarTipo(dados == null ? null : dados.get("tipo")));
         registro.setDataRegistro(agora.toLocalDate());
         registro.setHorarioRegistro(agora.toLocalTime().withSecond(0).withNano(0));
-        registro.setOrigemRegistro(normalizarOrigem(dados.get("origemRegistro")));
+        registro.setOrigemRegistro(normalizarOrigem(dados == null ? null : dados.get("origemRegistro")));
         RegistroAtraso salvo = registroAtrasoRepository.save(registro);
 
         // Resposta pública: só o necessário para confirmar na tela.
@@ -80,7 +87,7 @@ public class PresencaController {
         resposta.put("horario", salvo.getHorarioRegistro().format(FORMATO_HORA));
         resposta.put("mensagemVoz", salvo.getTipo() + " registrado com sucesso para " + aluno.get().getNome()
                 + " às " + salvo.getHorarioRegistro().format(FORMATO_HORA) + ".");
-        return ResponseEntity.ok(resposta);
+        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, apagarCookie).body(resposta);
     }
 
     private Map<String, Object> mapearRegistro(RegistroAtraso registro) {

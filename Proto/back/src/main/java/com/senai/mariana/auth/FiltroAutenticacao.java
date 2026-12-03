@@ -24,6 +24,7 @@ public class FiltroAutenticacao extends OncePerRequestFilter {
     private static final Set<String> PUBLICOS = Set.of(
             // tela de ponto
             "/", "/index.html", "/style.css", "/config.js", "/app.js", "/leitor-ponto.js", "/images.jpg",
+            "/og-image.png", // prévia de compartilhamento (lida por robôs sem login)
             "/favicon.ico",
             // login e cadastro de app autenticador (exige a senha mestra)
             "/login.html", "/login.js", "/cadastro-autenticador.html", "/cadastro-autenticador.js",
@@ -34,6 +35,12 @@ public class FiltroAutenticacao extends OncePerRequestFilter {
             "/api/auth/autenticadores/iniciar", "/api/auth/autenticadores/confirmar"
     );
     private static final List<String> PREFIXOS_PUBLICOS = List.of("/js/", "/vendor/");
+    /**
+     * Páginas que, em versões antigas, guardavam registros com nome e CPF no
+     * localStorage. O cabeçalho Clear-Site-Data manda o navegador apagar o
+     * armazenamento local do site (não mexe nos cookies), sem JavaScript.
+     */
+    private static final Set<String> LIMPAR_ARMAZENAMENTO = Set.of("/", "/index.html", "/relatorio.html");
 
     private final AutenticacaoService autenticacao;
 
@@ -50,6 +57,9 @@ public class FiltroAutenticacao extends OncePerRequestFilter {
             throws ServletException, IOException {
         // Caminho já normalizado pelo Tomcat (sem "..", ";parametros" e com %xx decodificado).
         String caminho = req.getServletPath() + (req.getPathInfo() == null ? "" : req.getPathInfo());
+        if (LIMPAR_ARMAZENAMENTO.contains(caminho)) {
+            resp.setHeader("Clear-Site-Data", "\"storage\"");
+        }
 
         if (publico(caminho)) {
             chain.doFilter(req, resp);

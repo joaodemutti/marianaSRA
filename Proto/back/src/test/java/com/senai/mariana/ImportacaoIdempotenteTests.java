@@ -65,7 +65,7 @@ class ImportacaoIdempotenteTests {
         // Dados que não vêm da planilha precisam sobreviver à reimportação.
         carteirinhaController.vincular(Map.of("codigo", "90000000002100822270", "cpf", "52998224725"), req());
         Integer anaId = alunoRepository.findByMatricula("26100001").orElseThrow().getId();
-        presencaController.registrarPonto(Map.of("token", tokenPontoService.emitir(anaId), "tipo", "Atraso"));
+        presencaController.registrarPonto(Map.of("tipo", "Atraso"), TokenPontoTests.comToken(tokenPontoService.emitir(anaId)));
         List<String> antes = retrato();
 
         for (int i = 0; i < 2; i++) {

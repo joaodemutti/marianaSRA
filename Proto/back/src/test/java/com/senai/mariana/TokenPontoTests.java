@@ -57,14 +57,14 @@ class TokenPontoTests {
 
     private String tokenDaBusca() {
         ResponseEntity<Map<String, Object>> busca = carteirinhaController.buscarPorCpf(Map.of("cpf", "52998224725"), req());
-        return (String) busca.getBody().get("tokenPonto");
+        String setCookie = busca.getHeaders().getFirst(org.springframework.http.HttpHeaders.SET_COOKIE);
+        return setCookie.substring("mariana_ponto=".length(), setCookie.indexOf(';'));
     }
 
     private ResponseEntity<Map<String, Object>> registrar(String token, String tipo) {
         Map<String, String> dados = new HashMap<>();
-        dados.put("token", token);
         dados.put("tipo", tipo);
-        return presencaController.registrarPonto(dados);
+        return presencaController.registrarPonto(dados, comToken(token));
     }
 
     @Test
@@ -90,7 +90,10 @@ class TokenPontoTests {
         assertEquals(HttpStatus.UNAUTHORIZED, registrar(null, "Atraso").getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED, registrar("", "Atraso").getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED, registrar("abc.def", "Atraso").getStatusCode());
-        assertEquals(HttpStatus.UNAUTHORIZED, presencaController.registrarPonto(null).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, presencaController.registrarPonto(null, comToken(null)).getStatusCode());
+        // Token no corpo (como antes) não vale mais: só o cookie
+        assertEquals(HttpStatus.UNAUTHORIZED, presencaController.registrarPonto(
+                Map.of("token", tokenDaBusca(), "tipo", "Atraso"), comToken(null)).getStatusCode());
 
         // Troca o aluno dentro do token sem refazer a assinatura
         String token = tokenDaBusca();
@@ -135,6 +138,13 @@ class TokenPontoTests {
     private static org.springframework.mock.web.MockHttpServletRequest req() {
         org.springframework.mock.web.MockHttpServletRequest r = new org.springframework.mock.web.MockHttpServletRequest();
         r.setRemoteAddr("10.9." + (int) (Math.random() * 250) + "." + (int) (Math.random() * 250));
+        return r;
+    }
+
+    /** Requisição com o cookie HttpOnly do token de ponto (como o navegador envia). */
+    static org.springframework.mock.web.MockHttpServletRequest comToken(String token) {
+        org.springframework.mock.web.MockHttpServletRequest r = new org.springframework.mock.web.MockHttpServletRequest();
+        if (token != null) r.setCookies(new jakarta.servlet.http.Cookie(com.senai.mariana.services.TokenPontoService.COOKIE, token));
         return r;
     }
 }

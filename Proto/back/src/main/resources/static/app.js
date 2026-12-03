@@ -1,12 +1,10 @@
 // Tela de bater o ponto.
 // O aluno se identifica pela carteirinha (leitor-ponto.js), escolhe o tipo de
-// registro e envia. O envio usa o token de ponto devolvido na identificação
-// (uso único, válido por poucos minutos); não há mais nome/CPF digitados.
+// registro e envia. O token de ponto (uso único, válido por poucos minutos) fica
+// num cookie HttpOnly criado pela identificação: esta página nunca o vê, e nada
+// é guardado no navegador (nem localStorage).
 
 const API_BASE = window.APP_CONFIG?.API_BASE_URL?.trim() || "/api";
-
-// Versões antigas guardavam no navegador o histórico com nome e CPF: apaga.
-try { localStorage.removeItem("registrosAtrasos"); } catch (error) { /* ignora */ }
 const API_PONTO = `${API_BASE}/frequencia/ponto`;
 // O token vale 5 minutos no servidor; a tela descarta a identificação um pouco antes.
 const VALIDADE_IDENTIFICACAO_MS = 4.5 * 60 * 1000;
@@ -487,7 +485,7 @@ function identificarTipo(texto) {
 }
 
 // === IDENTIFICAÇÃO PELA CARTEIRINHA (chamado por leitor-ponto.js) ===
-let identificacao = null; // { nome, token }
+let identificacao = null; // { nome } — o token está no cookie HttpOnly
 let timerIdentificacao = null;
 
 function mostrarFeedback(mensagem, tipo) {
@@ -518,9 +516,9 @@ function pausarAssistenteDeVoz() {
 
 // Aluno identificado: mostra o nome, libera o envio e segue o fluxo
 // (tipo de registro e envio). O resultado é falado sempre.
-function aplicarAlunoIdentificado(aluno, mensagem, token) {
+function aplicarAlunoIdentificado(aluno, mensagem) {
     limparIdentificacao();
-    identificacao = { nome: aluno.nome, token };
+    identificacao = { nome: aluno.nome };
     nomeAluno.textContent = aluno.nome;
     caixaAluno.hidden = false;
     btnEnviar.disabled = false;
@@ -544,14 +542,13 @@ function aplicarAlunoIdentificado(aluno, mensagem, token) {
     }
 }
 
-// Envia o registro com o token da identificação.
+// Envia o registro; o navegador manda junto o cookie HttpOnly do token.
 async function enviarRegistro(origemRegistro) {
     if (!identificacao) {
         exibirFeedback("Leia a carteirinha antes de enviar o registro.", "erro-validacao");
         return;
     }
 
-    const token = identificacao.token;
     const emModoVoz = origemRegistro === "Voz";
     if (emModoVoz) {
         etapaConversa = "ENVIANDO";
@@ -563,7 +560,7 @@ async function enviarRegistro(origemRegistro) {
         const resposta = await fetch(API_PONTO, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ token, tipo: tipoInput.value, origemRegistro })
+            body: JSON.stringify({ tipo: tipoInput.value, origemRegistro })
         });
         const dados = await resposta.json().catch(() => ({}));
 

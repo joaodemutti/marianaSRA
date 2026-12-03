@@ -13,9 +13,6 @@ const seletorPeriodo = document.querySelector("#seletor-periodo");
 const API_URL = window.APP_CONFIG?.API_URL?.trim() || "/api/frequencia/registrar";
 const PERDA_POR_REGISTRO = 2;
 
-// Limpa a cópia que versões antigas guardavam no navegador.
-try { localStorage.removeItem("registrosAtrasos"); } catch (error) { /* ignora */ }
-
 let falhaAoCarregar = false;
 
 async function obterRegistros() {

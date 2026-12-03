@@ -65,8 +65,12 @@ class CarteirinhaTests {
         assertEquals("encontrado", busca.getBody().get("status"));
         // Resposta pública: só o nome do aluno e o token de ponto
         assertEquals(Map.of("nome", "Ana Souza"), busca.getBody().get("aluno"));
-        assertNotNull(busca.getBody().get("tokenPonto"));
-        assertEquals(java.util.Set.of("status", "mensagem", "aluno", "tokenPonto"), busca.getBody().keySet());
+        assertEquals(java.util.Set.of("status", "mensagem", "aluno"), busca.getBody().keySet());
+        // O token vai só no cookie HttpOnly, restrito ao endereço de registro
+        String cookie = busca.getHeaders().getFirst(org.springframework.http.HttpHeaders.SET_COOKIE);
+        assertNotNull(cookie);
+        assertTrue(cookie.startsWith("mariana_ponto=") && cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict")
+                && cookie.contains("Path=/api/frequencia/ponto") && cookie.contains("Max-Age=300"), cookie);
     }
 
     @Test

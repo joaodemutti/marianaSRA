@@ -28,8 +28,9 @@ import java.util.function.Supplier;
  * CPF) e chama {@code /vincular}.
  *
  * Estes endpoints são públicos (usados pela tela de ponto), então devolvem o
- * mínimo: só o nome do aluno e um token de ponto de uso único, exigido para
- * registrar. Nada de CPF, matrícula ou turma.
+ * mínimo: só o nome do aluno. O token de ponto (uso único, exigido para
+ * registrar) vai num cookie HttpOnly, fora do alcance do JavaScript. Nada de
+ * CPF, matrícula ou turma.
  *
  * Proteções contra quem tenta adivinhar códigos (o do QR é sequencial):
  * leituras sem sucesso são limitadas por IP, e o vínculo público só vale para
@@ -41,6 +42,7 @@ import java.util.function.Supplier;
 public class CarteirinhaController {
 
     private static final int TAMANHO_MAXIMO_CODIGO = 64;
+    private static final String CHAVE_INTERNA_ALUNO = "_alunoId";
     /** Generoso para a fila da entrada (vários alunos atrás do mesmo IP da escola). */
     static final int MAXIMO_FALHAS_POR_IP = 30;
     static final Duration JANELA_FALHAS = Duration.ofMinutes(10);
@@ -147,8 +149,19 @@ public class CarteirinhaController {
                     .body(bloqueio.getBody());
         }
         ResponseEntity<Map<String, Object>> resposta = acao.get();
-        if (!resposta.getStatusCode().is2xxSuccessful()) falhasPorIp.registrarFalha(ip);
-        return resposta;
+        if (!resposta.getStatusCode().is2xxSuccessful()) {
+            falhasPorIp.registrarFalha(ip);
+            return resposta;
+        }
+        // Aluno identificado: o token de ponto vai num cookie HttpOnly, não no JSON.
+        Map<String, Object> corpo = resposta.getBody();
+        Object alunoId = corpo == null ? null : corpo.remove(CHAVE_INTERNA_ALUNO);
+        if (!(alunoId instanceof Integer id)) return resposta;
+        String token = tokenPontoService.emitir(id);
+        return ResponseEntity.status(resposta.getStatusCode())
+                .header(HttpHeaders.SET_COOKIE, TokenPontoService.cookie(token, ClienteHttp.https(req)).toString())
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(corpo);
     }
 
     private ResponseEntity<Map<String, Object>> responder(HttpStatus status, String situacao, String mensagem, Aluno aluno) {
@@ -157,7 +170,7 @@ public class CarteirinhaController {
         corpo.put("mensagem", mensagem);
         if (aluno != null) {
             corpo.put("aluno", Map.of("nome", aluno.getNome()));
-            corpo.put("tokenPonto", tokenPontoService.emitir(aluno.getId()));
+            corpo.put(CHAVE_INTERNA_ALUNO, aluno.getId()); // tirado em comLimite, vira o cookie do token
         }
         return ResponseEntity.status(status).body(corpo);
     }

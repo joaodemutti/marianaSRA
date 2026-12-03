@@ -44,6 +44,11 @@ class ProtecaoRotasTests {
                 "/js/leitor-codigo-barras.js", "/vendor/barcode-detector-3.2.5/ponyfill.js")) {
             assertEquals(200, get(caminho, null).statusCode(), caminho);
         }
+        assertEquals(200, get("/og-image.png", null).statusCode());
+        // Páginas que antes guardavam dados no navegador mandam apagar o armazenamento local
+        assertEquals("\"storage\"", get("/", null).headers().firstValue("Clear-Site-Data").orElse(""));
+        assertTrue(get("/login.html", null).headers().firstValue("Clear-Site-Data").isEmpty());
+        assertTrue(get("/index.html", null).body().contains("property=\"og:image\" content=\"https://mariana-sra.onrender.com/og-image.png\""));
         assertEquals(404, get("/api/carteirinha?codigo=nao-existe", null).statusCode());
         assertEquals(401, post("/api/frequencia/ponto", "{\"token\":\"x\"}", null).statusCode());
 

@@ -8,9 +8,9 @@
  * Botão "Ler código de barras":
  *   Identifica o aluno só pelo CPF, sem vincular o QR.
  *
- * Encontrado o aluno, a API devolve só o nome e um token de ponto (uso único);
- * a tela mostra o nome e segue o fluxo normal (tipo de registro e envio com
- * o token), inclusive no modo de voz.
+ * Encontrado o aluno, a API devolve só o nome (o token de ponto, de uso único,
+ * vai num cookie HttpOnly que esta página não lê); a tela mostra o nome e segue
+ * o fluxo normal (tipo de registro e envio), inclusive no modo de voz.
  *
  * O resultado de cada leitura (nome do aluno ou "não encontrado") é falado
  * sempre, com ou sem o modo de acessibilidade.
@@ -215,7 +215,7 @@
         sessao = null;
         modal.close();
         if (typeof window.aplicarAlunoIdentificado === 'function') {
-            window.aplicarAlunoIdentificado(dados.aluno, dados.mensagem, dados.tokenPonto);
+            window.aplicarAlunoIdentificado(dados.aluno, dados.mensagem);
         }
     }
 
