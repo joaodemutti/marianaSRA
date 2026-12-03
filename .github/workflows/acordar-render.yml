@@ -1,0 +1,33 @@
+# O plano gratuito do Render desliga o serviço depois de ~15 min sem acessos,
+# e aí o backup automático (que roda dentro da aplicação) não tem como rodar.
+# Este workflow acessa o site uma vez por dia: ao acordar, a aplicação confere
+# se o backup semanal está vencido e, se estiver, gera, envia por e-mail e
+# apaga da nuvem os registros vencidos.
+name: Acordar o Render (backup automático)
+
+on:
+  schedule:
+    - cron: "17 13 * * *" # todo dia às 10:17 (horário de Brasília)
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  acordar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Acessar o site
+        run: |
+          for tentativa in 1 2 3 4 5; do
+            if curl -fsS -o /dev/null --max-time 120 https://mariana-sra.onrender.com/; then
+              echo "Serviço no ar."
+              # A verificação do backup roda ~2 min depois de a aplicação subir.
+              sleep 180
+              curl -fsS -o /dev/null --max-time 60 https://mariana-sra.onrender.com/ || true
+              exit 0
+            fi
+            echo "Tentativa $tentativa falhou; aguardando."
+            sleep 30
+          done
+          exit 1
