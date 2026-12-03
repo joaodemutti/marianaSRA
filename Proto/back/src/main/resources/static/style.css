@@ -458,6 +458,12 @@ tbody tr:nth-child(even) {
     background: var(--surface-tint);
 }
 
+.leitura-botoes {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: 1fr 1fr;
+}
+
 .modal-leitor {
     border: 0;
     border-top: 5px solid var(--senai-red);

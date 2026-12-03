@@ -114,6 +114,18 @@ class CarteirinhaTests {
     }
 
     @Test
+    void codigoDeBarrasSozinhoIdentificaSemVincularQr() {
+        ResponseEntity<Map<String, Object>> resposta = carteirinhaController.buscarPorCpf(Map.of("cpf", "052998224725"));
+        assertEquals(HttpStatus.OK, resposta.getStatusCode());
+        assertEquals("Ana Souza", ((Map<?, ?>) resposta.getBody().get("aluno")).get("nome"));
+        assertFalse(resposta.getBody().toString().contains("52998224725"));
+        assertNull(alunoRepository.findById(ana.getId()).orElseThrow().getCodigoCarteirinha());
+
+        assertEquals(HttpStatus.NOT_FOUND, carteirinhaController.buscarPorCpf(Map.of("cpf", "11144477735")).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, carteirinhaController.buscarPorCpf(Map.of("cpf", "abc")).getStatusCode());
+    }
+
+    @Test
     void codigoVazioEhInvalido() {
         assertEquals(HttpStatus.BAD_REQUEST, carteirinhaController.buscar("  ").getStatusCode());
         assertEquals(HttpStatus.BAD_REQUEST, carteirinhaController.vincular(Map.of("cpf", "52998224725")).getStatusCode());

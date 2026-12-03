@@ -48,6 +48,24 @@ public class CarteirinhaController {
                         "Carteirinha não cadastrada.", null));
     }
 
+    /**
+     * Identifica o aluno só pelo CPF do código de barras, sem vincular o QR.
+     * POST para o CPF não ficar em URL nem em logs de acesso.
+     */
+    @PostMapping("/cpf")
+    public ResponseEntity<Map<String, Object>> buscarPorCpf(@RequestBody(required = false) Map<String, String> dados) {
+        String cpf = normalizarCpf(dados == null ? null : dados.get("cpf"));
+        if (cpf == null) {
+            return responder(HttpStatus.BAD_REQUEST, "cpf_invalido",
+                    "O código de barras lido não é um CPF válido.", null);
+        }
+        return alunoRepository.findByCpf(cpf)
+                .map(aluno -> responder(HttpStatus.OK, "encontrado", "Aluno encontrado: " + aluno.getNome() + ".", aluno))
+                .orElseGet(() -> responder(HttpStatus.NOT_FOUND, "aluno_nao_encontrado",
+                        "Nenhum aluno encontrado com o CPF da carteirinha. Verifique se a planilha de alunos foi importada.",
+                        null));
+    }
+
     /** Vincula o código do QR Code ao aluno do CPF lido no código de barras. */
     @PostMapping("/vincular")
     @Transactional

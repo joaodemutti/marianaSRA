@@ -1,11 +1,15 @@
 /*
  * Tela de bater o ponto: identifica o aluno pela carteirinha.
  *
- * 1. Lê o QR Code e busca o aluno vinculado a esse código.
- * 2. Se o código ainda não estiver vinculado, pede o código de barras da
- *    carteirinha (que traz o CPF) e vincula o QR ao aluno desse CPF.
- * 3. Encontrado o aluno, preenche o formulário e segue o fluxo normal
- *    (tipo de registro e envio), inclusive no modo de voz.
+ * Botão "Ler QR Code":
+ *   1. Lê o QR Code e busca o aluno vinculado a esse código.
+ *   2. Se o código ainda não estiver vinculado, pede o código de barras da
+ *      carteirinha (que traz o CPF) e vincula o QR ao aluno desse CPF.
+ * Botão "Ler código de barras":
+ *   Identifica o aluno só pelo CPF, sem vincular o QR.
+ *
+ * Encontrado o aluno, preenche o formulário e segue o fluxo normal
+ * (tipo de registro e envio), inclusive no modo de voz.
  *
  * Cada resultado é mostrado na tela e falado no modo de acessibilidade.
  */
@@ -20,13 +24,15 @@
     var mensagem = document.getElementById('leitor-mensagem');
     var botaoFechar = document.getElementById('leitor-fechar');
     var botaoQr = document.getElementById('btn-ler-qrcode');
-    if (!modal || !botaoQr || !window.LeitorCodigoBarras) return;
+    var botaoBarras = document.getElementById('btn-ler-codigo');
+    if (!modal || !window.LeitorCodigoBarras) return;
 
     var API_BASE = (window.APP_CONFIG && window.APP_CONFIG.API_BASE_URL) || '/api';
     var ERROS = LeitorCodigoBarras.ERROS;
 
     // Formatos aceitos em cada etapa. Para aceitar outro, basta incluí-lo na lista.
     // O código de barras traz o CPF; a simbologia exata ainda não é conhecida.
+    var FORMATOS_BARRAS = ['code_128', 'ean_13', 'ean_8', 'code_39', 'itf', 'codabar'];
     var MODOS = {
         qr: {
             titulo: 'Leitura da carteirinha',
@@ -38,7 +44,13 @@
             titulo: 'Vincular carteirinha',
             instrucao: 'Carteirinha não cadastrada. Agora leia o código de barras da carteirinha, alinhando-o com a linha vermelha.',
             guia: 'barras',
-            formatos: ['code_128', 'ean_13', 'ean_8', 'code_39', 'itf', 'codabar']
+            formatos: FORMATOS_BARRAS
+        },
+        barrasDireto: {
+            titulo: 'Leitura do código de barras',
+            instrucao: 'Alinhe o código de barras da carteirinha com a linha vermelha.',
+            guia: 'barras',
+            formatos: FORMATOS_BARRAS
         }
     };
 
@@ -78,14 +90,37 @@
 
     // --- Etapas ---
 
-    function iniciar() {
+    function abrirSessao(botao) {
         if (typeof window.pausarAssistenteDeVoz === 'function') window.pausarAssistenteDeVoz();
-        var s = { controle: new AbortController() };
+        var s = { controle: new AbortController(), botao: botao };
         sessao = s;
         botaoFechar.textContent = 'Cancelar';
         modal.showModal();
+        return s;
+    }
+
+    function iniciarPeloQr() {
+        var s = abrirSessao(botaoQr);
         ler(s, MODOS.qr).then(function (codigo) {
             if (codigo !== null) buscarPorCodigo(s, codigo);
+        });
+    }
+
+    // Só o código de barras: identifica pelo CPF, sem vincular o QR.
+    function iniciarPeloCodigoDeBarras() {
+        var s = abrirSessao(botaoBarras);
+        ler(s, MODOS.barrasDireto).then(function (cpf) {
+            if (cpf === null) return;
+            mostrar('Buscando aluno...', false);
+            chamarApi(s, '/carteirinha/cpf', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ cpf: cpf })
+            }).then(function (r) {
+                if (!r) return;
+                if (r.ok && r.dados.aluno) return concluir(s, r.dados);
+                encerrarComErro(r.dados.mensagem || ERRO_REDE);
+            });
         });
     }
 
@@ -168,7 +203,8 @@
 
     // --- Eventos ---
 
-    botaoQr.addEventListener('click', iniciar);
+    if (botaoQr) botaoQr.addEventListener('click', iniciarPeloQr);
+    if (botaoBarras) botaoBarras.addEventListener('click', iniciarPeloCodigoDeBarras);
 
     botaoFechar.addEventListener('click', function () {
         if (modal.open) modal.close();
@@ -177,9 +213,10 @@
     // Fechar (botão, Esc ou fim do fluxo) cancela câmera e consultas pendentes.
     modal.addEventListener('close', function () {
         if (sessao) {
+            var botao = sessao.botao;
             sessao.controle.abort();
             sessao = null;
-            botaoQr.focus();
+            if (botao) botao.focus();
         }
     });
 })();
