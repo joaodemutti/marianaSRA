@@ -40,7 +40,7 @@ class ProtecaoRotasTests {
     @Test
     void administracaoFechadaETelaDePontoAberta() throws Exception {
         // Públicos
-        for (String caminho : List.of("/", "/index.html", "/login.html", "/app.js", "/style.css",
+        for (String caminho : List.of("/", "/index.html", "/login.html", "/cadastro-autenticador.html", "/app.js", "/style.css",
                 "/js/leitor-codigo-barras.js", "/vendor/barcode-detector-3.2.5/ponyfill.js")) {
             assertEquals(200, get(caminho, null).statusCode(), caminho);
         }
@@ -55,6 +55,11 @@ class ProtecaoRotasTests {
         }
         assertEquals(401, post("/api/importacao/alunos", "{}", null).statusCode());
         assertEquals(401, post("/api/alunos/1/carteirinha/desvincular", "{}", null).statusCode());
+        assertEquals(401, get("/api/configuracoes", null).statusCode());
+        assertEquals(401, get("/api/backup/status", null).statusCode());
+        assertEquals(302, get("/configuracoes.html", null).statusCode());
+        // Cadastro de autenticador é público, mas exige a senha mestra
+        assertEquals(401, post("/api/auth/autenticadores/iniciar", "{\"senha\":\"errada-errada\",\"nome\":\"x\"}", null).statusCode());
 
         // Páginas da administração: redireciona para o login guardando o destino
         HttpResponse<String> relatorio = get("/relatorio.html", null);
@@ -77,6 +82,9 @@ class ProtecaoRotasTests {
         String cookie = setCookie.split(";", 2)[0];
 
         assertEquals(200, get("/api/alunos", cookie).statusCode());
+        HttpResponse<String> configuracoes = get("/api/configuracoes", cookie);
+        assertEquals(200, configuracoes.statusCode());
+        assertTrue(configuracoes.body().contains("Chave do Render (AUTH_TOTP_SECRET)"), configuracoes.body());
         HttpResponse<String> relatorioLogado = get("/relatorio.html", cookie);
         assertEquals(200, relatorioLogado.statusCode());
         assertEquals("no-store", relatorioLogado.headers().firstValue("Cache-Control").orElse(""));

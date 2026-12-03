@@ -19,8 +19,8 @@ import java.util.Map;
  * Envio de e-mail pela API HTTP da Brevo (o plano gratuito do Render bloqueia
  * SMTP; HTTPS na porta 443 passa).
  *
- * Variáveis: BREVO_API_KEY, BACKUP_EMAIL_DESTINO e BACKUP_EMAIL_REMETENTE
- * (endereço verificado como remetente na Brevo).
+ * A chave da API vem de BREVO_API_KEY (Render). Destino e remetente (endereço
+ * verificado como remetente na Brevo) são editáveis na tela Configurações.
  */
 @Service
 public class EmailService {
@@ -33,25 +33,27 @@ public class EmailService {
     private static final URI API_BREVO = URI.create("https://api.brevo.com/v3/smtp/email");
 
     private final String chaveApi;
-    private final String destino;
-    private final String remetente;
+    private final ConfiguracaoService config;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     private final ObjectMapper json = new ObjectMapper();
 
-    public EmailService(@Value("${backup.brevo-api-key:}") String chaveApi,
-                        @Value("${backup.email-destino:}") String destino,
-                        @Value("${backup.email-remetente:}") String remetente) {
+    public EmailService(@Value("${backup.brevo-api-key:}") String chaveApi, ConfiguracaoService config) {
         this.chaveApi = chaveApi == null ? "" : chaveApi.trim();
-        this.destino = destino == null ? "" : destino.trim();
-        this.remetente = remetente == null ? "" : remetente.trim();
+        this.config = config;
+    }
+
+    public boolean chaveApiConfigurada() {
+        return !chaveApi.isEmpty();
     }
 
     public boolean configurado() {
-        return !chaveApi.isEmpty() && destino.contains("@") && remetente.contains("@");
+        return chaveApiConfigurada() && config != null
+                && config.emailDestino().contains("@") && config.emailRemetente().contains("@");
     }
 
     /** Destino com parte do endereço oculta, para mostrar na tela. */
     public String destinoMascarado() {
+        String destino = config == null ? "" : config.emailDestino();
         int arroba = destino.indexOf('@');
         if (arroba < 1) return "";
         return destino.charAt(0) + "***" + destino.substring(arroba);
@@ -61,8 +63,8 @@ public class EmailService {
         if (!configurado()) return new Envio(false, "E-mail não configurado.");
         try {
             Map<String, Object> corpo = Map.of(
-                    "sender", Map.of("name", "Registro de Atrasos", "email", remetente),
-                    "to", List.of(Map.of("email", destino)),
+                    "sender", Map.of("name", "Registro de Atrasos", "email", config.emailRemetente()),
+                    "to", List.of(Map.of("email", config.emailDestino())),
                     "subject", assunto,
                     "htmlContent", html,
                     "attachment", List.of(Map.of("name", nomeAnexo,

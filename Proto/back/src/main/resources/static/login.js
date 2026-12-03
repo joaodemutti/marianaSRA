@@ -23,7 +23,8 @@
     // Já logado? vai direto.
     fetch('/api/auth/sessao').then(function (r) { return r.json(); }).then(function (s) {
         if (s.autenticado) window.location.replace(destino());
-        else if (!s.configurado) mostrar('O login ainda não foi configurado no servidor.', 'erro-validacao');
+        else if (!s.configurado) mostrar('A senha mestra ainda não foi configurada no servidor (AUTH_SENHA).', 'erro-validacao');
+        else if (!s.existeAutenticador) mostrar('Nenhum app autenticador cadastrado ainda. Use o link abaixo para cadastrar o primeiro.', 'erro-validacao');
     }).catch(function () {});
 
     codigo.addEventListener('input', function () {

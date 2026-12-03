@@ -25,12 +25,13 @@ public class FiltroAutenticacao extends OncePerRequestFilter {
             // tela de ponto
             "/", "/index.html", "/style.css", "/config.js", "/app.js", "/leitor-ponto.js", "/images.jpg",
             "/favicon.ico",
-            // login
-            "/login.html", "/login.js",
+            // login e cadastro de app autenticador (exige a senha mestra)
+            "/login.html", "/login.js", "/cadastro-autenticador.html", "/cadastro-autenticador.js",
             // APIs da tela de ponto (devolvem só nome e token de uso único)
             "/api/carteirinha", "/api/carteirinha/cpf", "/api/carteirinha/vincular", "/api/frequencia/ponto",
             // APIs de login
-            "/api/auth/login", "/api/auth/logout", "/api/auth/sessao"
+            "/api/auth/login", "/api/auth/logout", "/api/auth/sessao",
+            "/api/auth/autenticadores/iniciar", "/api/auth/autenticadores/confirmar"
     );
     private static final List<String> PREFIXOS_PUBLICOS = List.of("/js/", "/vendor/");
 

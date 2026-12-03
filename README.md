@@ -56,7 +56,7 @@ O sistema adota estritamente os padrões visuais da marca SENAI na sua interface
 - 📥 **Importação de alunos por planilha** (.xlsx, .xls ou .csv, compatível com a exportação do SGSET). Idempotente: importar de novo não duplica nada.
 - 💾 **Backup em planilha:** exporta alunos, carteirinhas e registros num .xlsx (protegido por senha), que pode ser importado de volta para restaurar ou levar a outro computador. Backup automático semanal por e-mail, com limpeza dos registros antigos da nuvem.
 - 📊 **Relatório** de registros para a gestão escolar.
-- 🔐 **Administração protegida** por senha + código de app autenticador (Google/Microsoft Authenticator).
+- 🔐 **Administração protegida** por senha mestra + código de app autenticador (Google/Microsoft Authenticator), com cadastro de apps pela própria tela.
 
 ---
 
@@ -97,12 +97,15 @@ cd Proto/back
 | Variável | Para quê |
 | :--- | :--- |
 | `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Banco (Neon) |
-| `AUTH_SENHA` | Senha da administração (12+ caracteres) |
-| `AUTH_TOTP_SECRET` | Chave em Base32 do app autenticador (a mesma cadastrada no celular) |
-| `BACKUP_SENHA_ARQUIVO` | Senha que protege a planilha de backup (8+ caracteres; obrigatória para o e-mail) |
-| `BREVO_API_KEY`, `BACKUP_EMAIL_DESTINO`, `BACKUP_EMAIL_REMETENTE` | Envio do backup por e-mail (API da Brevo; o Render gratuito bloqueia SMTP) |
-| `BACKUP_RETENCAO_DIAS`, `BACKUP_INTERVALO_DIAS` | Dias que os registros ficam na nuvem e frequência do backup automático (padrão 7) |
+| `AUTH_SENHA` | **Senha mestra** (12+ caracteres): entra na administração junto com o código do app autenticador e cadastra novos apps |
+| `BREVO_API_KEY` | Chave da API da Brevo, para enviar o backup por e-mail (o Render gratuito bloqueia SMTP) |
 
-Sem `AUTH_SENHA` e `AUTH_TOTP_SECRET` a administração fica fechada. Sem e-mail configurado, nada é apagado automaticamente.
+Sem `AUTH_SENHA`, a administração fica fechada.
+
+### Primeiro acesso
+1. Abra `/login.html` → **Cadastrar app autenticador** → senha mestra + nome → leia o QR Code no Google/Microsoft Authenticator → confirme com o código.
+2. Em **Configurações**, defina a senha das planilhas de backup, os e-mails (destino e remetente verificado na Brevo) e os prazos.
+
+Cada pessoa cadastra o próprio app; remover um app em Configurações corta o acesso dele. Trocar a senha mestra exige cadastrar os apps e a senha das planilhas de novo (eles ficam criptografados com uma chave derivada dela).
 
 O workflow `.github/workflows/acordar-render.yml` acessa o site uma vez por dia para o Render gratuito acordar e o backup semanal rodar.

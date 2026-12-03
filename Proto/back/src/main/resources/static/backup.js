@@ -39,12 +39,14 @@
 
             config.innerHTML = '';
             config.appendChild(item(s.senhaArquivoConfigurada
-                ? 'Planilha protegida por senha (BACKUP_SENHA_ARQUIVO).'
-                : 'Planilha sem senha: defina BACKUP_SENHA_ARQUIVO para protegê-la e poder enviar por e-mail.',
+                ? 'Planilha protegida pela senha das planilhas.'
+                : 'Planilha sem senha: defina a senha das planilhas em Configurações para protegê-la e poder enviar por e-mail.',
                 s.senhaArquivoConfigurada));
             config.appendChild(item(s.emailConfigurado
                 ? 'E-mail configurado: backups vão para ' + s.emailDestino + '.'
-                : 'E-mail não configurado (BREVO_API_KEY, BACKUP_EMAIL_DESTINO, BACKUP_EMAIL_REMETENTE).',
+                : (s.chaveApiEmail
+                    ? 'E-mail não configurado: defina o destino e o remetente em Configurações.'
+                    : 'E-mail não configurado: falta a chave BREVO_API_KEY no Render e os e-mails em Configurações.'),
                 s.emailConfigurado));
             config.appendChild(item(s.automaticoAtivo
                 ? 'Backup automático a cada ' + s.intervaloDias + ' dias; depois do envio, registros com mais de '

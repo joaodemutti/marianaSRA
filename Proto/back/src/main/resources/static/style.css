@@ -624,3 +624,59 @@ tbody tr:nth-child(even) {
     color: var(--senai-blue);
     margin: 28px 0 12px;
 }
+
+/* === Cadastro de autenticador e configurações === */
+.cadastro-qr svg {
+    display: block;
+    height: auto;
+    margin: 0 auto;
+    max-width: 260px;
+    width: 100%;
+}
+
+.cadastro-chave {
+    font-size: 0.9rem;
+    text-align: center;
+}
+
+.cadastro-chave code {
+    display: inline-block;
+    font-size: 1rem;
+    letter-spacing: 1px;
+    margin-top: 6px;
+    word-break: break-all;
+}
+
+.login-cadastro {
+    font-size: 0.9rem;
+    margin: 0;
+    text-align: center;
+}
+
+.login-cadastro a,
+.configuracoes-ajuda a {
+    color: var(--senai-red);
+    font-weight: bold;
+}
+
+.configuracoes-form {
+    display: grid;
+    gap: 16px;
+    max-width: 620px;
+}
+
+.configuracoes-ajuda {
+    color: var(--muted);
+    font-size: 0.88rem;
+    margin: 0;
+}
+
+.btn-como-link {
+    display: inline-block;
+    text-align: center;
+    text-decoration: none;
+}
+
+.relatorio-container .relatorio-card + .relatorio-card {
+    margin-top: 28px;
+}

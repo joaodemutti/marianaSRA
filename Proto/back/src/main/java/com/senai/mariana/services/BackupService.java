@@ -33,8 +33,10 @@ import java.util.Optional;
  *   apaga os registros de ponto mais antigos que a retenção. Sem e-mail
  *   configurado nada é apagado automaticamente.
  *
- * A planilha vai criptografada com BACKUP_SENHA_ARQUIVO; sem essa senha o
- * e-mail não é enviado (CPFs não saem em anexo aberto).
+ * A planilha vai criptografada com a senha das planilhas (tela Configurações
+ * ou BACKUP_SENHA_ARQUIVO); sem ela o e-mail não é enviado (CPFs não saem em
+ * anexo aberto). Senha, e-mails, retenção e intervalo vêm de
+ * {@link ConfiguracaoService}, lidos a cada uso.
  */
 @Service
 public class BackupService {
@@ -67,18 +69,13 @@ public class BackupService {
     private final AlunoRepository alunos;
     private final TurmaRepository turmas;
     private final TransactionTemplate transacao;
-    private final String senhaArquivo;
-    private final int retencaoDias;
-    private final int intervaloDias;
+    private final ConfiguracaoService config;
     private final boolean automaticoHabilitado;
     private Clock clock = Clock.system(PlanilhaBackupService.FUSO);
 
     public BackupService(PlanilhaBackupService planilha, EmailService email, BackupExecucaoRepository execucoes,
                          RegistroAtrasoRepository registros, AlunoRepository alunos, TurmaRepository turmas,
-                         TransactionTemplate transacao,
-                         @Value("${backup.senha-arquivo:}") String senhaArquivo,
-                         @Value("${backup.retencao-dias:7}") int retencaoDias,
-                         @Value("${backup.intervalo-dias:7}") int intervaloDias,
+                         TransactionTemplate transacao, ConfiguracaoService config,
                          @Value("${backup.automatico.habilitado:true}") boolean automaticoHabilitado) {
         this.planilha = planilha;
         this.email = email;
@@ -87,9 +84,7 @@ public class BackupService {
         this.alunos = alunos;
         this.turmas = turmas;
         this.transacao = transacao;
-        this.senhaArquivo = senhaArquivo == null ? "" : senhaArquivo;
-        this.retencaoDias = Math.max(1, retencaoDias);
-        this.intervaloDias = Math.max(1, intervaloDias);
+        this.config = config;
         this.automaticoHabilitado = automaticoHabilitado;
     }
 
@@ -99,7 +94,7 @@ public class BackupService {
     }
 
     public boolean senhaConfigurada() {
-        return senhaArquivo.length() >= 8;
+        return config.senhaArquivoConfigurada();
     }
 
     public boolean emailPronto() {
@@ -108,7 +103,7 @@ public class BackupService {
 
     /** Gera a planilha, registra a execução e envia por e-mail se estiver tudo configurado. */
     public synchronized Resultado gerar(String tipo) throws IOException {
-        PlanilhaBackupService.Exportacao exp = planilha.exportar(senhaConfigurada() ? senhaArquivo : null);
+        PlanilhaBackupService.Exportacao exp = planilha.exportar(senhaConfigurada() ? config.senhaArquivo() : null);
 
         BackupExecucao exec = new BackupExecucao();
         exec.setTipo(tipo);
@@ -122,7 +117,7 @@ public class BackupService {
             exec.setEmail("nao_configurado");
         } else if (!senhaConfigurada()) {
             exec.setEmail("nao_configurado");
-            exec.setEmailErro("Defina BACKUP_SENHA_ARQUIVO (8+ caracteres): a planilha só vai por e-mail criptografada.");
+            exec.setEmailErro("Defina a senha das planilhas em Configurações: a planilha só vai por e-mail criptografada.");
         } else {
             EmailService.Envio envio = email.enviar(assunto(tipo, exp), corpoEmail(tipo, exp), exp.nomeArquivo(), exp.arquivo());
             exec.setEmail(envio.enviado() ? "enviado" : "falhou");
@@ -183,7 +178,8 @@ public class BackupService {
         if (!automaticoHabilitado || !emailPronto()) return;
         Instant agora = clock.instant();
         Optional<BackupExecucao> ultimoEnviado = execucoes.findFirstByTipoAndEmailOrderByGeradoEmDesc(AUTOMATICO, "enviado");
-        if (ultimoEnviado.isPresent() && ultimoEnviado.get().getGeradoEm().plus(Duration.ofDays(intervaloDias)).isAfter(agora)) {
+        if (ultimoEnviado.isPresent()
+                && ultimoEnviado.get().getGeradoEm().plus(Duration.ofDays(config.intervaloDias())).isAfter(agora)) {
             return;
         }
         Optional<BackupExecucao> ultimaTentativa = execucoes.findFirstByTipoOrderByGeradoEmDesc(AUTOMATICO);
@@ -203,6 +199,7 @@ public class BackupService {
         Resultado r = gerar(AUTOMATICO);
         BackupExecucao exec = r.execucao();
         if ("enviado".equals(exec.getEmail()) && exec.getMaxRegistroId() != null) {
+            int retencaoDias = config.retencaoDias();
             LocalDate limite = LocalDate.now(clock).minusDays(retencaoDias);
             Integer apagados = transacao.execute(s -> registros.apagarDoBackupAntesDe(exec.getMaxRegistroId(), limite));
             if (apagados != null && apagados > 0) {
@@ -221,11 +218,12 @@ public class BackupService {
     public Map<String, Object> status() {
         Map<String, Object> s = new LinkedHashMap<>();
         s.put("emailConfigurado", email.configurado());
+        s.put("chaveApiEmail", email.chaveApiConfigurada());
         s.put("emailDestino", email.destinoMascarado());
         s.put("senhaArquivoConfigurada", senhaConfigurada());
         s.put("automaticoAtivo", automaticoHabilitado && emailPronto());
-        s.put("retencaoDias", retencaoDias);
-        s.put("intervaloDias", intervaloDias);
+        s.put("retencaoDias", config.retencaoDias());
+        s.put("intervaloDias", config.intervaloDias());
         s.put("alunos", alunos.count());
         s.put("registros", registros.count());
         LocalDate maisAntigo = registros.findMinData();
@@ -255,10 +253,10 @@ public class BackupService {
     private String corpoEmail(String tipo, PlanilhaBackupService.Exportacao exp) {
         return "<p>Backup " + tipo.toLowerCase() + " do Registro de Atrasos.</p>"
                 + "<ul><li>Alunos: " + exp.alunos() + "</li><li>Registros de ponto: " + exp.registros() + "</li></ul>"
-                + "<p>A planilha em anexo está protegida pela senha configurada em <b>BACKUP_SENHA_ARQUIVO</b>. "
+                + "<p>A planilha em anexo está protegida pela <b>senha das planilhas</b> definida em Configurações. "
                 + "Para restaurar, importe o arquivo na tela \"Importar Alunos\" (importar de novo não duplica nada).</p>"
                 + (AUTOMATICO.equals(tipo)
-                    ? "<p>Registros com mais de " + retencaoDias + " dias que estão neste backup serão apagados da nuvem.</p>"
+                    ? "<p>Registros com mais de " + config.retencaoDias() + " dias que estão neste backup serão apagados da nuvem.</p>"
                     : "");
     }
 }

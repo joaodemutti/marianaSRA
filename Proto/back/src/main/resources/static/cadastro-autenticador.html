@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cadastrar app autenticador</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>Cadastrar app autenticador</h1>
+        <a href="login.html" class="link-admin">Voltar ao login</a>
+    </header>
+
+    <main class="container">
+        <div class="card">
+            <!-- Passo 1: senha mestra + nome -->
+            <form class="formulario" id="form-iniciar" novalidate>
+                <p class="identificacao__titulo">1. Informe a senha mestra e um nome para identificar este celular.</p>
+                <div class="input-group">
+                    <label for="senha">Senha mestra:</label>
+                    <input type="password" id="senha" autocomplete="current-password" required>
+                </div>
+                <div class="input-group">
+                    <label for="nome">Nome (ex.: celular do João):</label>
+                    <input type="text" id="nome" maxlength="60" autocomplete="off" required>
+                </div>
+                <button type="submit" id="btn-iniciar" class="btn-submit">Continuar</button>
+            </form>
+
+            <!-- Passo 2: QR Code + confirmação -->
+            <form class="formulario" id="form-confirmar" novalidate hidden>
+                <p class="identificacao__titulo">2. No Google ou Microsoft Authenticator, toque em "+" e leia o QR Code.</p>
+                <div id="qr" class="cadastro-qr"></div>
+                <p class="cadastro-chave">Sem câmera? Escolha "Inserir chave" e digite:<br><code id="chave"></code></p>
+                <div class="input-group">
+                    <label for="codigo">3. Digite o código de 6 dígitos que apareceu no app:</label>
+                    <input type="text" id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+                </div>
+                <button type="submit" id="btn-confirmar" class="btn-submit">Confirmar cadastro</button>
+            </form>
+
+            <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Senai. Todos os direitos reservados.</p>
+    </footer>
+    <script src="cadastro-autenticador.js"></script>
+</body>
+</html>

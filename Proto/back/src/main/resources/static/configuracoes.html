@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configurações</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>Configurações</h1>
+        <nav class="admin-nav" aria-label="Navegação administrativa" data-admin-nav></nav>
+    </header>
+
+    <main class="container relatorio-container">
+        <section class="relatorio-card">
+            <div class="relatorio-topo">
+                <div>
+                    <p class="eyebrow">Acesso</p>
+                    <h2>Apps autenticadores</h2>
+                    <p class="relatorio-ajuda">
+                        Quem tem acesso à administração. Para entrar é preciso a senha mestra e o código de um destes apps.
+                        Remover um app corta o acesso de quem o usa, inclusive sessões abertas.
+                    </p>
+                </div>
+                <a href="cadastro-autenticador.html" class="btn-submit btn-como-link">Cadastrar novo</a>
+            </div>
+            <div class="tabela-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nome</th>
+                            <th>Cadastrado em</th>
+                            <th>Último uso</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="lista-autenticadores"></tbody>
+                </table>
+            </div>
+            <div id="feedback-autenticadores" class="feedback" role="status" aria-live="polite" hidden></div>
+        </section>
+
+        <section class="relatorio-card">
+            <div class="relatorio-topo">
+                <div>
+                    <p class="eyebrow">Backup</p>
+                    <h2>Planilhas e e-mail</h2>
+                    <p class="relatorio-ajuda">Usadas pelo backup manual e pelo automático (tela Backup).</p>
+                </div>
+            </div>
+
+            <form id="form-config" class="configuracoes-form" novalidate>
+                <div class="input-group">
+                    <label for="senha-arquivo">Senha das planilhas de backup:</label>
+                    <input type="password" id="senha-arquivo" autocomplete="new-password" minlength="8">
+                    <p id="ajuda-senha" class="configuracoes-ajuda"></p>
+                </div>
+                <div class="input-group">
+                    <label for="email-destino">E-mail que recebe os backups:</label>
+                    <input type="email" id="email-destino" autocomplete="off">
+                </div>
+                <div class="input-group">
+                    <label for="email-remetente">E-mail remetente (verificado na Brevo):</label>
+                    <input type="email" id="email-remetente" autocomplete="off">
+                    <p id="ajuda-chave" class="configuracoes-ajuda"></p>
+                </div>
+                <div class="input-group">
+                    <label for="retencao">Apagar da nuvem registros com mais de (dias), depois do backup automático:</label>
+                    <input type="number" id="retencao" min="1" max="365">
+                </div>
+                <div class="input-group">
+                    <label for="intervalo">Backup automático a cada (dias):</label>
+                    <input type="number" id="intervalo" min="1" max="365">
+                </div>
+                <button type="submit" class="btn-submit">Salvar</button>
+                <div id="feedback-config" class="feedback" role="status" aria-live="polite" hidden></div>
+            </form>
+        </section>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Senai. Todos os direitos reservados.</p>
+    </footer>
+    <script src="nav-admin.js"></script>
+    <script src="configuracoes.js"></script>
+</body>
+</html>

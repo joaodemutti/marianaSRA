@@ -41,6 +41,24 @@ public final class Totp {
         }
     }
 
+    /** Codifica em Base32 sem preenchimento (formato que os apps autenticadores leem). */
+    public static String codificarBase32(byte[] dados) {
+        String alfabeto = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        StringBuilder sb = new StringBuilder();
+        int buffer = 0;
+        int bits = 0;
+        for (byte b : dados) {
+            buffer = (buffer << 8) | (b & 0xff);
+            bits += 8;
+            while (bits >= 5) {
+                sb.append(alfabeto.charAt((buffer >> (bits - 5)) & 31));
+                bits -= 5;
+            }
+        }
+        if (bits > 0) sb.append(alfabeto.charAt((buffer << (5 - bits)) & 31));
+        return sb.toString();
+    }
+
     /**
      * Decodifica a chave em Base32 (formato usado pelos apps autenticadores).
      * Aceita minúsculas, espaços e '=' de preenchimento.

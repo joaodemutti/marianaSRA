@@ -45,7 +45,7 @@ class BackupTests {
         final List<byte[]> anexos = new ArrayList<>();
         boolean configurado = true;
         boolean falhar = false;
-        EmailFalso() { super("chave", "destino@exemplo.com", "remetente@exemplo.com"); }
+        EmailFalso() { super("chave", null); }
         @Override public boolean configurado() { return configurado; }
         @Override public Envio enviar(String assunto, String html, String nome, byte[] anexo) {
             if (falhar) return new Envio(false, "Brevo respondeu 500");
@@ -62,9 +62,21 @@ class BackupTests {
         @Override public Instant instant() { return agora; }
     }
 
+    /** Configuração fixa, sem banco. */
+    static class ConfigFalsa extends ConfiguracaoService {
+        final String senha;
+        ConfigFalsa(String senha) { super(null, null, "", "", "", 7, 7); this.senha = senha; }
+        @Override public String senhaArquivo() { return senha; }
+        @Override public boolean senhaArquivoIlegivel() { return false; }
+        @Override public String emailDestino() { return "destino@exemplo.com"; }
+        @Override public String emailRemetente() { return "remetente@exemplo.com"; }
+        @Override public int retencaoDias() { return 7; }
+        @Override public int intervaloDias() { return 7; }
+    }
+
     private BackupService servico(String senha, boolean automatico) {
         BackupService s = new BackupService(planilha, email, execucoes, registros, alunos, turmas, transacao,
-                senha, 7, 7, automatico);
+                new ConfigFalsa(senha), automatico);
         s.usarRelogio(relogio);
         return s;
     }
@@ -196,7 +208,7 @@ class BackupTests {
     void semSenhaOuSemEmailNaoEnvia() throws Exception {
         BackupService.Resultado semSenha = servico("", false).gerar(BackupService.MANUAL);
         assertEquals("nao_configurado", semSenha.execucao().getEmail());
-        assertTrue(semSenha.execucao().getEmailErro().contains("BACKUP_SENHA_ARQUIVO"));
+        assertTrue(semSenha.execucao().getEmailErro().contains("senha das planilhas"));
         assertFalse(semSenha.exportacao().criptografado());
 
         email.configurado = false;

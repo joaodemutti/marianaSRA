@@ -22,27 +22,15 @@ services:
         sync: false
       - key: SPRING_DATASOURCE_DRIVER_CLASS_NAME
         value: org.postgresql.Driver
-      # Login da administração (senha + app autenticador). Sem elas, a
-      # administração fica fechada. AUTH_TOTP_SECRET: chave em Base32.
+      # Senha mestra (12+ caracteres): login da administração junto com o
+      # código de um app autenticador, e cadastro de novos apps. É a única
+      # senha fixa; o resto (senha das planilhas, e-mails, prazos) se ajusta
+      # na tela Configurações. Sem ela, a administração fica fechada.
       - key: AUTH_SENHA
         sync: false
-      - key: AUTH_TOTP_SECRET
-        sync: false
-      # Backup em planilha (tela "Backup" da administração). A senha protege a
-      # planilha e é obrigatória para o envio por e-mail. E-mail pela API da
-      # Brevo (o plano gratuito bloqueia SMTP). Sem e-mail, nada é apagado sozinho.
-      - key: BACKUP_SENHA_ARQUIVO
-        sync: false
+      # Envio do backup por e-mail (API da Brevo; o plano gratuito bloqueia SMTP).
       - key: BREVO_API_KEY
         sync: false
-      - key: BACKUP_EMAIL_DESTINO
-        sync: false
-      - key: BACKUP_EMAIL_REMETENTE
-        sync: false
-      - key: BACKUP_RETENCAO_DIAS
-        value: "7"
-      - key: BACKUP_INTERVALO_DIAS
-        value: "7"
       # Console do H2 não faz sentido em produção
       - key: SPRING_H2_CONSOLE_ENABLED
         value: "false"

@@ -8,7 +8,6 @@ import com.senai.mariana.repositories.RegistroAtrasoRepository;
 import com.senai.mariana.repositories.TurmaRepository;
 import org.apache.poi.EncryptedDocumentException;
 import org.apache.poi.ss.usermodel.*;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -49,16 +48,15 @@ public class ImportacaoPlanilhaService {
     private final TurmaRepository turmaRepository;
     private final AlunoRepository alunoRepository;
     private final RegistroAtrasoRepository registroRepository;
-    /** Senha dos backups (BACKUP_SENHA_ARQUIVO), usada quando a tela não informa outra. */
-    private final String senhaBackup;
+    /** Senha das planilhas de backup, usada quando a tela não informa outra. */
+    private final ConfiguracaoService config;
 
     public ImportacaoPlanilhaService(TurmaRepository turmaRepository, AlunoRepository alunoRepository,
-                                     RegistroAtrasoRepository registroRepository,
-                                     @Value("${backup.senha-arquivo:}") String senhaBackup) {
+                                     RegistroAtrasoRepository registroRepository, ConfiguracaoService config) {
         this.turmaRepository = turmaRepository;
         this.alunoRepository = alunoRepository;
         this.registroRepository = registroRepository;
-        this.senhaBackup = senhaBackup;
+        this.config = config;
     }
 
     /** Abas lidas da planilha: alunos (obrigatória) e registros (só no arquivo de backup). */
@@ -219,6 +217,7 @@ public class ImportacaoPlanilhaService {
      * Arquivo protegido: tenta a senha informada e, sem ela, a senha dos backups.
      */
     private Planilha lerExcel(byte[] bytes, String senhaInformada) throws IOException {
+        String senhaBackup = config.senhaArquivo();
         String senha = senhaInformada != null && !senhaInformada.isBlank() ? senhaInformada
                 : (senhaBackup != null && !senhaBackup.isBlank() ? senhaBackup : null);
         Workbook workbook;
