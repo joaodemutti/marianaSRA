@@ -289,8 +289,124 @@
         });
     }
 
+    /**
+     * Leitura contínua ("ao vivo"): a câmera fica ligada e os códigos lidos
+     * são oferecidos a aoDetectar({ valor, formato }). Quem chama pausa a
+     * busca enquanto trata o código e retoma depois; a câmera continua aberta.
+     * Se o mesmo quadro tiver mais de um código, eles são oferecidos na ordem
+     * da lista "formatos" (ex.: QR Code antes do código de barras), um por
+     * um, até aoDetectar devolver true (código aproveitado).
+     *
+     * A câmera é liberada quando a aba fica oculta e reaberta quando volta;
+     * parar() libera de vez.
+     *
+     *   const c = LeitorCodigoBarras.continuo({ video, formatos, aoDetectar, aoErro });
+     *   c.pausar(); c.retomar(); c.parar();
+     */
+    function continuo(opcoes) {
+        opcoes = opcoes || {};
+        var video = opcoes.video;
+        var formatos = (opcoes.formatos && opcoes.formatos.length) ? opcoes.formatos.slice() : FORMATOS_PADRAO.slice();
+        var aoDetectar = opcoes.aoDetectar || function () {};
+        var aoErro = opcoes.aoErro || function () {};
+        if (!(video instanceof global.HTMLVideoElement)) {
+            throw new TypeError('LeitorCodigoBarras.continuo: "video" deve ser um elemento <video>.');
+        }
+        if (cancelarLeituraAtual) cancelarLeituraAtual('modo-continuo');
+
+        var parado = false;
+        var pausado = false;
+        var stream = null;
+        var detector = null;
+        var timer = null;
+        var abrindo = null;
+
+        video.setAttribute('playsinline', '');
+        video.setAttribute('muted', '');
+        video.muted = true;
+        video.playsInline = true;
+
+        function prioridade(formato) {
+            var i = formatos.indexOf(formato);
+            return i === -1 ? formatos.length : i;
+        }
+
+        function desligarCamera() {
+            clearTimeout(timer);
+            pararStream(stream);
+            stream = null;
+            try { video.pause(); } catch (e) { /* ignora */ }
+            video.srcObject = null;
+        }
+
+        function ligarCamera() {
+            if (parado || stream || abrindo) return abrindo;
+            abrindo = Promise.all([abrirCamera(), obterDetector(formatos)]).then(function (r) {
+                abrindo = null;
+                if (parado || document.visibilityState === 'hidden') { pararStream(r[0]); return; }
+                stream = r[0];
+                detector = r[1];
+                video.srcObject = stream;
+                return Promise.resolve(video.play()).then(agendar);
+            }).catch(function (erro) {
+                abrindo = null;
+                desligarCamera();
+                aoErro(erro && erro.name === 'LeituraErro' ? erro
+                    : LeituraErro(ERROS.ERRO_DESCONHECIDO, 'Falha ao iniciar a câmera.', erro));
+            });
+            return abrindo;
+        }
+
+        function agendar() {
+            clearTimeout(timer);
+            if (!parado && stream) timer = setTimeout(analisar, INTERVALO_ANALISE_MS);
+        }
+
+        function analisar() {
+            if (parado || !stream || !detector) return;
+            if (pausado || video.readyState < 2 || !video.videoWidth) { agendar(); return; }
+            detector.detect(video).then(function (codigos) {
+                if (parado || pausado) { agendar(); return; }
+                var validos = codigos.filter(function (c) { return c.rawValue && formatos.indexOf(c.format) !== -1; });
+                validos.sort(function (a, b) { return prioridade(a.format) - prioridade(b.format); });
+                for (var i = 0; i < validos.length && !pausado; i++) {
+                    if (aoDetectar({ valor: validos[i].rawValue, formato: validos[i].format }) === true) break;
+                }
+                agendar();
+            }, function (erro) {
+                console.warn('Falha ao analisar a imagem da câmera:', erro);
+                agendar();
+            });
+        }
+
+        function aoMudarVisibilidade() {
+            if (document.visibilityState === 'hidden') desligarCamera();
+            else ligarCamera();
+        }
+        function aoSairDaTela() { controle.parar(); }
+
+        document.addEventListener('visibilitychange', aoMudarVisibilidade);
+        global.addEventListener('pagehide', aoSairDaTela);
+
+        var controle = {
+            pausar: function () { pausado = true; },
+            retomar: function () { pausado = false; ligarCamera(); agendar(); },
+            parar: function () {
+                if (parado) return;
+                parado = true;
+                desligarCamera();
+                document.removeEventListener('visibilitychange', aoMudarVisibilidade);
+                global.removeEventListener('pagehide', aoSairDaTela);
+            },
+            get ligada() { return !!stream; }
+        };
+        ligarCamera();
+        return controle;
+    }
+
     global.LeitorCodigoBarras = Object.freeze({
         ler: ler,
+        continuo: continuo,
         ERROS: ERROS,
         FORMATOS_PADRAO: Object.freeze(FORMATOS_PADRAO.slice()),
         TEMPO_LIMITE_PADRAO_MS: TEMPO_LIMITE_PADRAO_MS

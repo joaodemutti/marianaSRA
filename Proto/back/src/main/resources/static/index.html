@@ -58,9 +58,18 @@
             <form class="formulario" id="formulario-registro">
                 <div class="identificacao">
                     <p class="identificacao__titulo">Identifique-se com a carteirinha:</p>
-                    <div class="leitura-botoes">
+                    <div id="leitura-botoes" class="leitura-botoes">
                         <button type="button" id="btn-ler-qrcode" class="btn-secundario">Ler QR Code</button>
                         <button type="button" id="btn-ler-codigo" class="btn-secundario">Ler código de barras</button>
+                    </div>
+                    <!-- Modo ao vivo (?modo=ao-vivo): câmera sempre ligada, lê QR Code e código de barras ao mesmo tempo -->
+                    <div id="ao-vivo" class="ao-vivo" hidden>
+                        <div class="ao-vivo__camera">
+                            <video id="ao-vivo-video" class="ao-vivo__video" playsinline muted></video>
+                            <div class="ao-vivo__mira" aria-hidden="true"></div>
+                            <span class="ao-vivo__selo" aria-hidden="true">● Ao vivo</span>
+                        </div>
+                        <p id="ao-vivo-status" class="ao-vivo__status" role="status" aria-live="polite">Abrindo a câmera...</p>
                     </div>
                     <p id="aluno-identificado" class="aluno-identificado" hidden>
                         Aluno: <strong id="aluno-nome"></strong>
@@ -75,8 +84,15 @@
                     </select>
                 </div>
 
-                <button type="submit" id="btn-enviar" class="btn-submit" disabled>Enviar Registro</button>
+                <div class="acoes-registro">
+                    <button type="button" id="btn-cancelar" class="btn-secundario" disabled>Cancelar</button>
+                    <button type="submit" id="btn-enviar" class="btn-submit" disabled>Enviar Registro</button>
+                </div>
                 <div id="feedback-registro" class="feedback" role="status" aria-live="polite" hidden></div>
+                <p class="link-modo">
+                    <a id="link-modo-ao-vivo" href="/?modo=ao-vivo">Modo ao vivo: câmera sempre ligada</a>
+                    <a id="link-modo-botoes" href="/" hidden>Usar os botões de leitura</a>
+                </p>
             </form>
         </div>
     </main>
@@ -100,5 +116,6 @@
     <script src="app.js"></script>
     <script src="js/leitor-codigo-barras.js"></script>
     <script src="leitor-ponto.js"></script>
+    <script src="ponto-ao-vivo.js"></script>
 </body>
 </html>

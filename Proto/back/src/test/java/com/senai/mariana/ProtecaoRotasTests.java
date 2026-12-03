@@ -40,7 +40,7 @@ class ProtecaoRotasTests {
     @Test
     void administracaoFechadaETelaDePontoAberta() throws Exception {
         // Públicos
-        for (String caminho : List.of("/", "/index.html", "/login.html", "/cadastro-autenticador.html", "/app.js", "/style.css",
+        for (String caminho : List.of("/", "/index.html", "/?modo=ao-vivo", "/ponto-ao-vivo.js", "/login.html", "/cadastro-autenticador.html", "/app.js", "/style.css",
                 "/js/leitor-codigo-barras.js", "/vendor/barcode-detector-3.2.5/ponyfill.js")) {
             assertEquals(200, get(caminho, null).statusCode(), caminho);
         }

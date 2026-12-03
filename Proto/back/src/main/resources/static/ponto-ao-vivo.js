@@ -1,0 +1,201 @@
+/*
+ * Modo ao vivo da tela de ponto (/?modo=ao-vivo): a câmera abre com a página e
+ * fica sempre ligada, procurando QR Code e código de barras ao mesmo tempo. O
+ * primeiro código encontrado é usado (no mesmo quadro, o QR Code tem
+ * preferência):
+ *
+ * - QR Code vinculado: identifica o aluno.
+ * - QR Code sem vínculo: pede o código de barras e vincula (como no modo com
+ *   botões); se o código de barras estiver no mesmo campo de visão, é na hora.
+ * - Código de barras: identifica pelo CPF, sem vincular o QR.
+ *
+ * Com o aluno identificado a busca pausa (a câmera continua ligada) até
+ * Enviar Registro ou Cancelar (app.js avisa com o evento "ponto:livre");
+ * aí volta a procurar. A mesma carteirinha é ignorada por alguns segundos
+ * para não ser lida de novo logo depois do registro.
+ */
+(function () {
+    'use strict';
+
+    if (new URLSearchParams(window.location.search).get('modo') !== 'ao-vivo') return;
+    if (!window.LeitorCodigoBarras) return;
+
+    var API_BASE = (window.APP_CONFIG && window.APP_CONFIG.API_BASE_URL) || '/api';
+    var ERROS = LeitorCodigoBarras.ERROS;
+    // QR Code primeiro: tem preferência quando os dois aparecem no mesmo quadro.
+    var FORMATOS = ['qr_code', 'code_128', 'ean_13', 'ean_8', 'code_39', 'itf', 'codabar'];
+    var PROCURANDO = 'Procurando QR Code ou código de barras...';
+    var ALUNO_NAO_ENCONTRADO = 'Aluno não encontrado. Procure a administração.';
+    var PEDIR_CODIGO_DE_BARRAS = 'Aluno não encontrado. Leia o código de barras da carteirinha ou procure a administração.';
+    var ERRO_REDE = 'Não foi possível consultar o servidor. Verifique a conexão.';
+    var PRAZO_VINCULO_MS = 30000;      // espera pelo código de barras depois de um QR sem vínculo
+    var IGNORAR_REPETIDO_MS = 4000;    // mesma leitura seguida
+    var IGNORAR_APOS_FIM_MS = 10000;   // carteirinha que acabou de registrar ou cancelar
+
+    var MENSAGENS_CAMERA = {};
+    MENSAGENS_CAMERA[ERROS.PERMISSAO_NEGADA] = 'Permissão para usar a câmera foi negada. Libere o acesso nas configurações do navegador e recarregue a página.';
+    MENSAGENS_CAMERA[ERROS.SEM_CAMERA] = 'Nenhuma câmera foi encontrada neste dispositivo.';
+    MENSAGENS_CAMERA[ERROS.SEM_SUPORTE] = 'Este navegador não permite ler códigos pela câmera.';
+    MENSAGENS_CAMERA[ERROS.CAMERA_OCUPADA] = 'A câmera está sendo usada por outro aplicativo.';
+
+    // --- Interface: troca os botões de leitura pelo painel ao vivo ---
+    document.getElementById('leitura-botoes').hidden = true;
+    document.getElementById('ao-vivo').hidden = false;
+    document.getElementById('link-modo-ao-vivo').hidden = true;
+    document.getElementById('link-modo-botoes').hidden = false;
+    var titulo = document.querySelector('.identificacao__titulo');
+    if (titulo) titulo.textContent = 'Aproxime a carteirinha da câmera (QR Code ou código de barras):';
+    var status = document.getElementById('ao-vivo-status');
+    var video = document.getElementById('ao-vivo-video');
+
+    // procurando | consultando | vincular | identificado
+    var estado = 'procurando';
+    var codigoPendente = null;
+    var prazoVinculo = null;
+    var valoresDoAluno = [];
+    var ignorarAte = {};
+
+    function mostrarStatus(texto) { status.textContent = texto; }
+    function feedback(texto, tipo) { if (typeof window.mostrarFeedback === 'function') window.mostrarFeedback(texto, tipo); }
+    function falarSempre(texto) { if (typeof window.falarSempre === 'function') window.falarSempre(texto); }
+
+    function ignorar(valor, ms) {
+        ignorarAte[valor] = Date.now() + ms;
+    }
+
+    function ignorado(valor) {
+        return (ignorarAte[valor] || 0) > Date.now();
+    }
+
+    function voltarAProcurar() {
+        clearTimeout(prazoVinculo);
+        estado = 'procurando';
+        codigoPendente = null;
+        mostrarStatus(PROCURANDO);
+        leitor.retomar();
+    }
+
+    function erroDaLeitura(texto) {
+        feedback(texto, 'erro-validacao');
+        falarSempre(texto);
+        voltarAProcurar();
+    }
+
+    function identificado(dados) {
+        clearTimeout(prazoVinculo);
+        estado = 'identificado';
+        codigoPendente = null;
+        leitor.pausar();
+        mostrarStatus('Aluno identificado. Escolha o tipo de registro e envie, ou cancele.');
+        if (typeof window.aplicarAlunoIdentificado === 'function') {
+            window.aplicarAlunoIdentificado(dados.aluno, dados.mensagem);
+        }
+    }
+
+    function chamarApi(caminho, opcoes) {
+        return fetch(API_BASE + caminho, opcoes).then(function (resposta) {
+            return resposta.json().catch(function () { return {}; }).then(function (dados) {
+                return { ok: resposta.ok, status: resposta.status, dados: dados || {} };
+            });
+        });
+    }
+
+    function postJson(caminho, corpo) {
+        return chamarApi(caminho, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(corpo)
+        });
+    }
+
+    // Resposta das buscas pelo CPF (código de barras direto ou no vínculo).
+    function tratarRespostaPorCpf(r) {
+        if (r.ok && r.dados.aluno) return identificado(r.dados);
+        if (r.status === 404) return erroDaLeitura(ALUNO_NAO_ENCONTRADO);
+        erroDaLeitura(r.dados.mensagem || ERRO_REDE);
+    }
+
+    function consultarQr(codigo) {
+        estado = 'consultando';
+        mostrarStatus('Buscando aluno...');
+        chamarApi('/carteirinha?codigo=' + encodeURIComponent(codigo), { method: 'GET' }).then(function (r) {
+            if (r.ok && r.dados.aluno) return identificado(r.dados);
+            if (r.status === 404 && r.dados.status === 'nao_encontrado') {
+                // QR sem vínculo: espera o código de barras para vincular.
+                estado = 'vincular';
+                codigoPendente = codigo;
+                mostrarStatus('Agora mostre o código de barras da carteirinha para a câmera.');
+                feedback(PEDIR_CODIGO_DE_BARRAS, 'erro-validacao');
+                falarSempre(PEDIR_CODIGO_DE_BARRAS);
+                prazoVinculo = setTimeout(function () {
+                    if (estado !== 'vincular') return;
+                    feedback('O código de barras não foi lido a tempo. Aproxime a carteirinha de novo.', 'erro-validacao');
+                    voltarAProcurar();
+                }, PRAZO_VINCULO_MS);
+                return;
+            }
+            erroDaLeitura(r.dados.mensagem || ERRO_REDE);
+        }, function () { erroDaLeitura(ERRO_REDE); });
+    }
+
+    function consultarCpf(cpf) {
+        estado = 'consultando';
+        mostrarStatus('Buscando aluno...');
+        postJson('/carteirinha/cpf', { cpf: cpf }).then(tratarRespostaPorCpf, function () { erroDaLeitura(ERRO_REDE); });
+    }
+
+    function vincular(codigo, cpf) {
+        clearTimeout(prazoVinculo);
+        estado = 'consultando';
+        mostrarStatus('Vinculando carteirinha...');
+        postJson('/carteirinha/vincular', { codigo: codigo, cpf: cpf }).then(tratarRespostaPorCpf,
+            function () { erroDaLeitura(ERRO_REDE); });
+    }
+
+    // Devolve true quando o código foi aproveitado; false deixa o próximo
+    // código do mesmo quadro ser oferecido (ex.: o QR que espera vínculo).
+    function aoDetectar(lido) {
+        if (estado === 'consultando' || estado === 'identificado') return true;
+        if (lido.formato === 'qr_code' && estado === 'vincular' && lido.valor === codigoPendente) return false;
+        if (ignorado(lido.valor)) return false;
+        ignorar(lido.valor, IGNORAR_REPETIDO_MS);
+
+        if (lido.formato === 'qr_code') {
+            valoresDoAluno = [lido.valor];
+            consultarQr(lido.valor);
+        } else if (estado === 'vincular') {
+            valoresDoAluno.push(lido.valor);
+            vincular(codigoPendente, lido.valor);
+        } else {
+            valoresDoAluno = [lido.valor];
+            consultarCpf(lido.valor);
+        }
+        return true;
+    }
+
+    function aoErroCamera(erro) {
+        var texto = MENSAGENS_CAMERA[erro.codigo] || 'Não foi possível abrir a câmera. Recarregue a página.';
+        console.warn('Câmera ao vivo:', erro.codigo, erro.causa || erro);
+        mostrarStatus(texto);
+        feedback(texto, 'erro-validacao');
+    }
+
+    var leitor = LeitorCodigoBarras.continuo({
+        video: video,
+        formatos: FORMATOS,
+        aoDetectar: aoDetectar,
+        aoErro: aoErroCamera
+    });
+    mostrarStatus(PROCURANDO);
+
+    // app.js avisa quando a tela fica livre (registro enviado, cancelado, expirado).
+    document.addEventListener('ponto:livre', function (evento) {
+        // A carteirinha que acabou de ser usada provavelmente ainda está na frente da câmera.
+        valoresDoAluno.forEach(function (v) { ignorar(v, IGNORAR_APOS_FIM_MS); });
+        valoresDoAluno = [];
+        if (evento.detail && evento.detail.motivo === 'assistente') {
+            if (estado !== 'identificado') return;
+        }
+        voltarAProcurar();
+    });
+})();

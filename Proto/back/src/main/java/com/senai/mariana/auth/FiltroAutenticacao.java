@@ -23,7 +23,8 @@ public class FiltroAutenticacao extends OncePerRequestFilter {
 
     private static final Set<String> PUBLICOS = Set.of(
             // tela de ponto
-            "/", "/index.html", "/style.css", "/config.js", "/app.js", "/leitor-ponto.js", "/images.jpg",
+            "/", "/index.html", "/style.css", "/config.js", "/app.js", "/leitor-ponto.js", "/ponto-ao-vivo.js",
+            "/images.jpg",
             "/og-image.png", // prévia de compartilhamento (lida por robôs sem login)
             "/favicon.ico",
             // login e cadastro de app autenticador (exige a senha mestra)

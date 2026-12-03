@@ -13,6 +13,15 @@ const form = document.querySelector("#formulario-registro");
 const tipoInput = document.querySelector("#tipo-registro");
 const feedbackRegistro = document.querySelector("#feedback-registro");
 const btnEnviar = document.querySelector("#btn-enviar");
+const btnCancelar = document.querySelector("#btn-cancelar");
+// Modo ao vivo (?modo=ao-vivo): câmera sempre ligada (ponto-ao-vivo.js).
+const MODO_AO_VIVO = new URLSearchParams(window.location.search).get("modo") === "ao-vivo";
+
+// Avisa (ex.: o modo ao vivo) que a tela está livre para o próximo aluno:
+// registro enviado, cancelado ou identificação expirada.
+function avisarTelaLivre(motivo) {
+    document.dispatchEvent(new CustomEvent("ponto:livre", { detail: { motivo } }));
+}
 const btnLerQr = document.querySelector("#btn-ler-qrcode");
 const caixaAluno = document.querySelector("#aluno-identificado");
 const nomeAluno = document.querySelector("#aluno-nome");
@@ -343,6 +352,14 @@ function iniciarAssistenteDeVoz() {
     if (form) form.reset();
     if (feedbackRegistro) feedbackRegistro.hidden = true;
 
+    if (MODO_AO_VIVO) {
+        // A câmera já está ligada: basta aproximar a carteirinha.
+        etapaConversa = "IDLE";
+        avisarTelaLivre("assistente");
+        falarComCallback("Acessibilidade ativada! Aproxime a carteirinha da câmera.");
+        return;
+    }
+
     if (!SpeechRecognition) {
         etapaConversa = "IDLE";
         falarComCallback("Modo de acessibilidade ativado. Este navegador não reconhece fala pelo microfone. Use a tecla TAB até o botão Ler QR Code e pressione Enter para ler a carteirinha.", () => {
@@ -456,6 +473,12 @@ function processarRespostaPorVoz(textoOriginal) {
             } else if (verificarNegacao(texto)) {
                 limparIdentificacao();
                 if (form) form.reset();
+                if (MODO_AO_VIVO) {
+                    etapaConversa = "IDLE";
+                    avisarTelaLivre("cancelado");
+                    falarComCallback("Registro cancelado. Aproxime a carteirinha da câmera para começar de novo.");
+                    break;
+                }
                 etapaConversa = "IDENTIFICACAO";
                 falarComCallback("Registro cancelado. Para começar de novo, diga Sim após o sinal sonoro para ler a carteirinha.", () => {
                     ouvirEtapaAtual();
@@ -505,6 +528,18 @@ function limparIdentificacao() {
     if (caixaAluno) caixaAluno.hidden = true;
     if (nomeAluno) nomeAluno.textContent = "";
     if (btnEnviar) btnEnviar.disabled = true;
+    if (btnCancelar) btnCancelar.disabled = true;
+}
+
+// Botão Cancelar: descarta o aluno identificado sem registrar.
+function cancelarRegistro() {
+    if (!identificacao) return;
+    pausarAssistenteDeVoz();
+    limparIdentificacao();
+    if (form) form.reset();
+    mostrarFeedback("Registro cancelado.", "erro-validacao");
+    falarSempre("Registro cancelado.");
+    avisarTelaLivre("cancelado");
 }
 
 // Interrompe fala e escuta do assistente enquanto a câmera está aberta.
@@ -522,12 +557,14 @@ function aplicarAlunoIdentificado(aluno, mensagem) {
     nomeAluno.textContent = aluno.nome;
     caixaAluno.hidden = false;
     btnEnviar.disabled = false;
+    if (btnCancelar) btnCancelar.disabled = false;
     mostrarFeedback(mensagem, "sucesso");
 
     timerIdentificacao = setTimeout(() => {
         if (etapaConversa === "ENVIANDO") return;
         limparIdentificacao();
         exibirFeedback("A identificação expirou. Leia a carteirinha novamente.", "erro-validacao");
+        avisarTelaLivre("expirado");
     }, VALIDADE_IDENTIFICACAO_MS);
 
     if (modoVozAtivado && SpeechRecognition) {
@@ -555,6 +592,7 @@ async function enviarRegistro(origemRegistro) {
         falarComCallback("Enviando o seu registro, aguarde um momento...");
     }
     btnEnviar.disabled = true;
+    if (btnCancelar) btnCancelar.disabled = true;
 
     try {
         const resposta = await fetch(API_PONTO, {
@@ -572,17 +610,20 @@ async function enviarRegistro(origemRegistro) {
         if (resposta.ok) {
             mostrarFeedback(`${dados.tipo} registrado com sucesso para ${dados.nome} às ${dados.horario}.`, "sucesso");
             // A confirmação é falada sempre, com ou sem o modo de acessibilidade.
-            if (modoVozAtivado) {
+            if (modoVozAtivado && !MODO_AO_VIVO) {
                 falarComCallback(`${dados.mensagemVoz} Para um novo registro, pressione a Barra de Espaço.`);
             } else {
                 falarSempre(dados.mensagemVoz);
             }
+            avisarTelaLivre("registrado");
         } else {
             exibirFeedback(dados.mensagemVoz || "O registro foi recusado. Leia a carteirinha novamente.", "erro-validacao");
+            avisarTelaLivre("recusado");
         }
     } catch (error) {
         // Sem resposta: mantém a identificação para tentar de novo.
         btnEnviar.disabled = !identificacao;
+        if (btnCancelar) btnCancelar.disabled = !identificacao;
         if (emModoVoz) etapaConversa = "IDLE";
         exibirFeedback("Não foi possível registrar. Verifique a conexão e tente novamente.", "erro-rede");
     }
@@ -592,6 +633,8 @@ form.addEventListener("submit", (event) => {
     event.preventDefault();
     enviarRegistro(modoVozAtivado ? "Voz" : "Manual");
 });
+
+if (btnCancelar) btnCancelar.addEventListener("click", cancelarRegistro);
 
 // === LÓGICA DE INICIALIZAÇÃO E TECLADO ===
 

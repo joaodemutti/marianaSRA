@@ -718,3 +718,91 @@ tbody tr:nth-child(even) {
         grid-template-columns: 1fr;
     }
 }
+
+/* === Botões Cancelar / Enviar Registro === */
+.acoes-registro {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: 1fr 2fr;
+}
+
+.acoes-registro .btn-submit {
+    margin-top: 0;
+}
+
+.btn-secundario:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+/* === Link discreto (estilo "esqueci minha senha") === */
+.link-modo {
+    font-size: 0.88rem;
+    margin: 0;
+    text-align: center;
+}
+
+.link-modo a {
+    color: var(--senai-blue);
+    text-decoration: underline;
+}
+
+.link-modo a:hover,
+.link-modo a:focus-visible {
+    color: var(--senai-red);
+}
+
+/* === Modo ao vivo === */
+.ao-vivo {
+    display: grid;
+    gap: 8px;
+}
+
+.ao-vivo__camera {
+    background: #000;
+    overflow: hidden;
+    position: relative;
+}
+
+.ao-vivo__video {
+    display: block;
+    height: 42vh;
+    max-height: 340px;
+    object-fit: cover;
+    width: 100%;
+}
+
+/* Mira genérica: serve para QR Code e código de barras */
+.ao-vivo__mira {
+    aspect-ratio: 16 / 10;
+    border: 3px solid var(--senai-red);
+    border-radius: 6px;
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.3);
+    left: 50%;
+    pointer-events: none;
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 70%;
+}
+
+.ao-vivo__selo {
+    background: var(--senai-red);
+    border-radius: 3px;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: bold;
+    left: 10px;
+    letter-spacing: 0.5px;
+    padding: 3px 8px;
+    position: absolute;
+    text-transform: uppercase;
+    top: 10px;
+}
+
+.ao-vivo__status {
+    color: var(--muted);
+    font-size: 0.9rem;
+    margin: 0;
+    text-align: center;
+}
