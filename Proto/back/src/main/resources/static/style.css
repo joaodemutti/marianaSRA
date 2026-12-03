@@ -1,3 +1,8 @@
+/* "hidden" sempre esconde, mesmo em elementos com display próprio (grid, flex...). */
+[hidden] {
+    display: none !important;
+}
+
 :root {
     --senai-red: #e30613;
     --senai-red-dark: #b90410;
