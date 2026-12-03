@@ -45,6 +45,9 @@ class ProtecaoRotasTests {
             assertEquals(200, get(caminho, null).statusCode(), caminho);
         }
         assertEquals(200, get("/og-image.png", null).statusCode());
+        for (String icone : List.of("/favicon.ico", "/favicon.png", "/apple-touch-icon.png")) {
+            assertEquals(200, get(icone, null).statusCode(), icone);
+        }
         // Páginas que antes guardavam dados no navegador mandam apagar o armazenamento local
         assertEquals("\"storage\"", get("/", null).headers().firstValue("Clear-Site-Data").orElse(""));
         assertTrue(get("/login.html", null).headers().firstValue("Clear-Site-Data").isEmpty());
