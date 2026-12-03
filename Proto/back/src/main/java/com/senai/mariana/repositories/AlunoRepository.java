@@ -13,6 +13,8 @@ public interface AlunoRepository extends JpaRepository<Aluno, Integer> {
 
     Optional<Aluno> findByMatricula(String matricula);
 
+    Optional<Aluno> findByCodigoCarteirinha(String codigoCarteirinha);
+
     List<Aluno> findByNomeIgnoreCase(String nome);
 
     @Query("SELECT a FROM Aluno a JOIN FETCH a.turma ORDER BY a.nome ASC")

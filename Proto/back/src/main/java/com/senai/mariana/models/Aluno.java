@@ -11,7 +11,8 @@ import java.time.LocalDateTime;
     name = "alunos",
     uniqueConstraints = {
         @UniqueConstraint(name = "uk_alunos_matricula", columnNames = "matricula"),
-        @UniqueConstraint(name = "uk_alunos_cpf", columnNames = "cpf")
+        @UniqueConstraint(name = "uk_alunos_cpf", columnNames = "cpf"),
+        @UniqueConstraint(name = "uk_alunos_codigo_carteirinha", columnNames = "codigo_carteirinha")
     },
     indexes = {
         @Index(name = "idx_alunos_nome", columnList = "nome")
@@ -31,6 +32,10 @@ public class Aluno {
 
     @Column(name = "cpf", nullable = false, length = 11)
     private String cpf;
+
+    /** Código lido do QR Code da carteirinha (vinculado na primeira leitura). */
+    @Column(name = "codigo_carteirinha", length = 64)
+    private String codigoCarteirinha;
 
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "turma_id", nullable = false)
@@ -86,6 +91,14 @@ public class Aluno {
 
     public void setCpf(String cpf) {
         this.cpf = cpf;
+    }
+
+    public String getCodigoCarteirinha() {
+        return codigoCarteirinha;
+    }
+
+    public void setCodigoCarteirinha(String codigoCarteirinha) {
+        this.codigoCarteirinha = codigoCarteirinha;
     }
 
     public Turma getTurma() {

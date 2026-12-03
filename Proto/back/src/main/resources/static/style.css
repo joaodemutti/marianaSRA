@@ -477,12 +477,6 @@ tbody tr:nth-child(even) {
     margin: 0 0 16px;
 }
 
-.leitura-botoes {
-    display: grid;
-    gap: 12px;
-    grid-template-columns: 1fr 1fr;
-}
-
 .modal-leitor__camera {
     background: #000;
     overflow: hidden;
@@ -528,12 +522,6 @@ tbody tr:nth-child(even) {
     color: var(--ink);
     margin: 16px 0;
     overflow-wrap: anywhere;
-}
-
-.modal-leitor__valor {
-    font-family: monospace;
-    font-size: 1.4rem;
-    font-weight: bold;
 }
 
 .modal-leitor .btn-submit {

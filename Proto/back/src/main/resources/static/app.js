@@ -523,8 +523,10 @@ function processarRespostaPorVoz(textoOriginal) {
             tipoInput.focus();
 
             etapaConversa = "CONFIRMACAO";
-            const cpfSoDigitos = cpfInput.value.replace(/\D/g, "").split("").join(" ");
-            falarComCallback(`Resumo: Aluno ${nomeInput.value}, CPF ${cpfSoDigitos}, Registro de ${tipoDetectado}. Posso confirmar o envio? Diga Sim para enviar ou Não para recomeçar, após o sinal sonoro.`, () => {
+            const identificacao = alunoIdentificado
+                ? `matrícula ${alunoIdentificado.matricula.split("").join(" ")}`
+                : `CPF ${cpfInput.value.replace(/\D/g, "").split("").join(" ")}`;
+            falarComCallback(`Resumo: Aluno ${nomeInput.value}, ${identificacao}, Registro de ${tipoDetectado}. Posso confirmar o envio? Diga Sim para enviar ou Não para recomeçar, após o sinal sonoro.`, () => {
                 ouvirEtapaAtual();
             });
             break;
@@ -598,14 +600,7 @@ async function submeterFormularioPorVoz() {
     etapaConversa = "ENVIANDO";
     falarComCallback("Enviando o seu registro, aguarde um momento...");
 
-    const agora = new Date();
-    const registro = {
-        nome: nomeInput.value.trim(),
-        cpf: cpfInput.value.trim(),
-        tipo: tipoInput.value,
-        data: dataLocal(agora),
-        horario: agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-    };
+    const registro = montarRegistro(new Date());
 
     try {
         const resultado = await salvarRegistro(registro);
@@ -695,11 +690,67 @@ function validarCpf(cpf) {
         && calcularDigito(digitos.slice(0, 10), 11) === Number(digitos[10]);
 }
 
-function exibirFeedback(mensagem, tipo) {
+function mostrarFeedback(mensagem, tipo) {
     feedbackRegistro.textContent = mensagem;
     feedbackRegistro.className = `feedback feedback--${tipo}`;
     feedbackRegistro.hidden = false;
+}
+
+function exibirFeedback(mensagem, tipo) {
+    mostrarFeedback(mensagem, tipo);
     falar(mensagem);
+}
+
+// Dados enviados à API. Quando o aluno foi identificado pela carteirinha, vai a
+// matrícula (a API não devolve o CPF completo nessa busca).
+function montarRegistro(agora) {
+    const registro = {
+        nome: nomeInput.value.trim(),
+        cpf: alunoIdentificado ? "" : cpfInput.value.trim(),
+        tipo: tipoInput.value,
+        data: dataLocal(agora),
+        horario: agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    };
+    if (alunoIdentificado) registro.matricula = alunoIdentificado.matricula;
+    return registro;
+}
+
+// === ALUNO IDENTIFICADO PELA CARTEIRINHA (chamado por leitor-ponto.js) ===
+let alunoIdentificado = null;
+
+function limparAlunoIdentificado() {
+    if (!alunoIdentificado) return;
+    alunoIdentificado = null;
+    cpfInput.readOnly = false;
+    cpfInput.value = "";
+}
+
+// Interrompe fala e escuta do assistente enquanto a câmera está aberta.
+function pausarAssistenteDeVoz() {
+    pararEscuta();
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    if (etapaConversa !== "ENVIANDO") etapaConversa = "IDLE";
+}
+
+// Preenche o formulário e segue o fluxo normal: falta escolher o tipo e enviar.
+function aplicarAlunoIdentificado(aluno, mensagem) {
+    alunoIdentificado = aluno;
+    nomeInput.value = aluno.nome;
+    cpfInput.value = aluno.cpfMascarado || "";
+    cpfInput.readOnly = true;
+    cpfInput.setCustomValidity("");
+    mostrarFeedback(mensagem, "sucesso");
+
+    if (modoVozAtivado && SpeechRecognition) {
+        etapaConversa = "TIPO";
+        falarComCallback(`${mensagem} Qual é o tipo de registro? Diga Atraso ou Saída Adiantada após o sinal sonoro.`, () => {
+            if (tipoInput) tipoInput.focus();
+            ouvirEtapaAtual();
+        });
+    } else {
+        if (tipoInput) tipoInput.focus();
+        falar(`${mensagem} Selecione o tipo de registro e envie.`);
+    }
 }
 
 // === LÓGICA DO FORMULÁRIO (DIGITAÇÃO MANUAL E TECLADO) ===
@@ -716,7 +767,7 @@ function autocompletarAluno(campoOrigem) {
     } else if (campoOrigem === 'nome') {
         const nomeAtual = nomeInput.value.trim().toLowerCase();
         const alunoConhecido = [...registros].reverse().find(r => r.nome && r.nome.toLowerCase() === nomeAtual);
-        if (alunoConhecido && !cpfInput.value) {
+        if (alunoConhecido && alunoConhecido.cpf && !cpfInput.value) {
             cpfInput.value = alunoConhecido.cpf;
             falar("CPF autocompletado.");
         }
@@ -724,6 +775,11 @@ function autocompletarAluno(campoOrigem) {
 }
 
 nomeInput.addEventListener("blur", () => autocompletarAluno('nome'));
+nomeInput.addEventListener("input", limparAlunoIdentificado);
+form.addEventListener("reset", () => {
+    limparAlunoIdentificado();
+    if (feedbackRegistro) feedbackRegistro.hidden = true;
+});
 
 cpfInput.addEventListener("input", (event) => {
     event.target.setCustomValidity("");
@@ -738,12 +794,11 @@ cpfInput.addEventListener("input", (event) => {
 form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    const nome = nomeInput.value.trim();
     const cpf = cpfInput.value.trim();
     const cpfDigits = cpf.replace(/\D/g, "");
     const tipo = tipoInput.value;
 
-    if (!validarCpf(cpfDigits)) {
+    if (!alunoIdentificado && !validarCpf(cpfDigits)) {
         cpfInput.setCustomValidity("Digite um CPF válido.");
         cpfInput.reportValidity();
         exibirFeedback("Verifique o CPF informado e tente novamente.", "erro-validacao");
@@ -751,14 +806,7 @@ form.addEventListener("submit", async (event) => {
     }
     cpfInput.setCustomValidity("");
 
-    const agora = new Date();
-    const registro = {
-        nome,
-        cpf,
-        tipo,
-        data: dataLocal(agora),
-        horario: agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-    };
+    const registro = montarRegistro(new Date());
 
     try {
         const resultado = await salvarRegistro(registro);
@@ -780,6 +828,8 @@ form.addEventListener("submit", async (event) => {
 
 // 1. Interação com a tela de Boas-vindas ou reinício por Barra de Espaço
 document.addEventListener('keydown', function(event) {
+    if (document.querySelector('dialog[open]')) return;
+
     // Se a tela de boas vindas estiver visível e a tecla for Espaço:
     if (ecraBoasVindas && ecraBoasVindas.style.display !== 'none' && event.code === 'Space') {
         event.preventDefault();
