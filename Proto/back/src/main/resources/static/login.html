@@ -15,17 +15,12 @@
     <main class="container">
         <div class="card">
             <form class="formulario" id="formulario-login" novalidate>
-                <p class="identificacao__titulo">Entre com a senha mestra e o código do app autenticador.</p>
-
-                <div class="input-group">
-                    <label for="senha">Senha mestra:</label>
-                    <input type="password" id="senha" name="senha" autocomplete="current-password" required>
-                </div>
+                <p class="identificacao__titulo">Entre com o código do app autenticador.</p>
 
                 <div class="input-group">
                     <label for="codigo">Código do autenticador (6 dígitos):</label>
                     <input type="text" id="codigo" name="codigo" inputmode="numeric" autocomplete="one-time-code"
-                           pattern="[0-9]{6}" maxlength="6" required>
+                           pattern="[0-9]{6}" maxlength="6" required autofocus>
                 </div>
 
                 <button type="submit" id="btn-entrar" class="btn-submit">Entrar</button>

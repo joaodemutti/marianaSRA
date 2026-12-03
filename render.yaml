@@ -22,10 +22,10 @@ services:
         sync: false
       - key: SPRING_DATASOURCE_DRIVER_CLASS_NAME
         value: org.postgresql.Driver
-      # Senha mestra (12+ caracteres): login da administração junto com o
-      # código de um app autenticador, e cadastro de novos apps. É a única
-      # senha fixa; o resto (senha das planilhas, e-mails, prazos) se ajusta
-      # na tela Configurações. Sem ela, a administração fica fechada.
+      # Senha mestra (12+ caracteres): só para cadastrar apps autenticadores
+      # (o login é só o código do app). É a única senha fixa; o resto (senha
+      # das planilhas, e-mails, prazos) se ajusta na tela Configurações. Sem
+      # ela, a administração fica fechada.
       - key: AUTH_SENHA
         sync: false
       # Envio do backup por e-mail por API (o plano gratuito bloqueia SMTP).

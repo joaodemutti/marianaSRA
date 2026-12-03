@@ -56,7 +56,7 @@ O sistema adota estritamente os padrões visuais da marca SENAI na sua interface
 - 📥 **Importação de alunos por planilha** (.xlsx, .xls ou .csv, compatível com a exportação do SGSET). Idempotente: importar de novo não duplica nada.
 - 💾 **Backup em planilha:** exporta alunos, carteirinhas e registros num .xlsx (protegido por senha), que pode ser importado de volta para restaurar ou levar a outro computador. Backup automático semanal por e-mail, com limpeza dos registros antigos da nuvem.
 - 📊 **Relatório** de registros para a gestão escolar.
-- 🔐 **Administração protegida** por senha mestra + código de app autenticador (Google/Microsoft Authenticator), com cadastro de apps pela própria tela.
+- 🔐 **Administração protegida** pelo código de um app autenticador (Google/Microsoft Authenticator). Novos apps são cadastrados pela própria tela com a senha mestra. Erros de login ficam no banco e bloqueiam o acesso por um tempo (5 por IP em 15 min, 10 por hora, 30 por dia).
 
 ---
 
@@ -97,7 +97,7 @@ cd Proto/back
 | Variável | Para quê |
 | :--- | :--- |
 | `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Banco (Neon) |
-| `AUTH_SENHA` | **Senha mestra** (12+ caracteres): entra na administração junto com o código do app autenticador e cadastra novos apps |
+| `AUTH_SENHA` | **Senha mestra** (12+ caracteres): só para cadastrar apps autenticadores. Para entrar basta o código do app |
 | `RESEND_API_KEY` **ou** `BREVO_API_KEY` | Envio do backup por e-mail por API (o Render gratuito bloqueia SMTP). A Resend é a mais simples: sem domínio próprio, envia de `onboarding@resend.dev` e só para o e-mail da conta Resend |
 
 Sem `AUTH_SENHA`, a administração fica fechada.

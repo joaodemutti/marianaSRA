@@ -682,6 +682,13 @@ tbody tr:nth-child(even) {
     text-decoration: none;
 }
 
-.relatorio-container .relatorio-card + .relatorio-card {
-    margin-top: 28px;
+/* Seções uma embaixo da outra (tela Configurações) */
+.container--empilhado {
+    align-items: center;
+    flex-direction: column;
+    gap: 28px;
+}
+
+.container--empilhado > .relatorio-card {
+    width: 100%;
 }

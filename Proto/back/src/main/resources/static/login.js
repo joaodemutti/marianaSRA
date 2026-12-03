@@ -1,9 +1,8 @@
-// Login da administração: senha + código do app autenticador.
+// Login da administração: só o código do app autenticador (a senha mestra é só para cadastrar apps).
 (function () {
     'use strict';
 
     var form = document.getElementById('formulario-login');
-    var senha = document.getElementById('senha');
     var codigo = document.getElementById('codigo');
     var botao = document.getElementById('btn-entrar');
     var feedback = document.getElementById('feedback-login');
@@ -33,15 +32,15 @@
 
     form.addEventListener('submit', function (evento) {
         evento.preventDefault();
-        if (!senha.value || !/^\d{6}$/.test(codigo.value)) {
-            mostrar('Informe a senha e os 6 dígitos do código.', 'erro-validacao');
+        if (!/^\d{6}$/.test(codigo.value)) {
+            mostrar('Digite os 6 dígitos do código do app autenticador.', 'erro-validacao');
             return;
         }
         botao.disabled = true;
         fetch('/api/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ senha: senha.value, codigo: codigo.value })
+            body: JSON.stringify({ codigo: codigo.value })
         }).then(function (r) {
             return r.json().catch(function () { return {}; }).then(function (dados) {
                 if (r.ok) {

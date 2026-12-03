@@ -1,7 +1,9 @@
 package com.senai.mariana.auth;
 
 import com.senai.mariana.models.Autenticador;
+import com.senai.mariana.models.FalhaLogin;
 import com.senai.mariana.repositories.AutenticadorRepository;
+import com.senai.mariana.repositories.FalhaLoginRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,8 +22,12 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * Login da administração: senha mestra + código de um app autenticador
- * cadastrado.
+ * Login da administração: só o código de um app autenticador cadastrado.
+ * A senha mestra serve apenas para cadastrar apps.
+ *
+ * Contra quem tenta adivinhar o código, os erros ficam gravados no banco
+ * (valem mesmo depois de o Render reiniciar) e bloqueiam o login por um
+ * tempo: 5 por IP em 15 min, 10 no total por hora, 30 no total por dia.
  *
  * Cadastro de autenticador (sem insert manual): quem tem a senha mestra abre a
  * tela de cadastro, lê o QR Code no app e confirma com um código. Cada pessoa
@@ -37,6 +43,10 @@ public class AutenticacaoService {
     public static final String COOKIE_SESSAO = "mariana_sessao";
     static final Duration VALIDADE_CADASTRO = Duration.ofMinutes(10);
     static final String EMISSOR = "Registro de Atrasos";
+    static final int MAX_FALHAS_IP = 5;
+    static final Duration JANELA_IP = Duration.ofMinutes(15);
+    static final int MAX_FALHAS_HORA = 10;
+    static final int MAX_FALHAS_DIA = 30;
 
     private static final Logger log = LoggerFactory.getLogger(AutenticacaoService.class);
     private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
@@ -57,30 +67,29 @@ public class AutenticacaoService {
 
     private final SenhaMestra senhaMestra;
     private final AutenticadorRepository autenticadores;
+    private final FalhaLoginRepository falhas;
     private final Duration duracaoSessao;
     private final Clock clock;
     private final String chaveLegada;
     private final SecureRandom random = new SecureRandom();
-    private final LimiteTentativas falhasPorIp;
-    private final LimiteTentativas falhasGerais;
     private final Map<String, Pendente> pendentes = new HashMap<>();
 
     @Autowired
     public AutenticacaoService(SenhaMestra senhaMestra, AutenticadorRepository autenticadores,
+                               FalhaLoginRepository falhas,
                                @Value("${auth.sessao-dias:7}") int diasSessao,
                                @Value("${auth.totp-secret:}") String chaveLegada) {
-        this(senhaMestra, autenticadores, Duration.ofDays(diasSessao), Clock.systemUTC(), chaveLegada);
+        this(senhaMestra, autenticadores, falhas, Duration.ofDays(diasSessao), Clock.systemUTC(), chaveLegada);
     }
 
     public AutenticacaoService(SenhaMestra senhaMestra, AutenticadorRepository autenticadores,
-                               Duration duracaoSessao, Clock clock, String chaveLegada) {
+                               FalhaLoginRepository falhas, Duration duracaoSessao, Clock clock, String chaveLegada) {
         this.senhaMestra = senhaMestra;
         this.autenticadores = autenticadores;
+        this.falhas = falhas;
         this.duracaoSessao = duracaoSessao;
         this.clock = clock;
         this.chaveLegada = chaveLegada == null ? "" : chaveLegada.trim();
-        this.falhasPorIp = new LimiteTentativas(5, Duration.ofMinutes(15), clock);
-        this.falhasGerais = new LimiteTentativas(20, Duration.ofHours(1), clock);
     }
 
     /**
@@ -121,16 +130,13 @@ public class AutenticacaoService {
 
     // ---------- Login ----------
 
-    public synchronized Resultado entrar(String senha, String codigo, String ip) {
+    /** Login só com o código do app autenticador. */
+    public synchronized Resultado entrar(String codigo, String ip) {
         if (!configurado()) return new Resultado(Situacao.NAO_CONFIGURADO, 0, null);
         String chaveIp = ip == null ? "?" : ip;
         long espera = bloqueio(chaveIp);
         if (espera > 0) return new Resultado(Situacao.BLOQUEADO, espera, null);
 
-        if (!senhaMestra.confere(senha)) {
-            registrarFalha(chaveIp);
-            return new Resultado(Situacao.INVALIDO, 0, null);
-        }
         List<Autenticador> todos = autenticadores.findAll();
         if (todos.isEmpty()) return new Resultado(Situacao.SEM_AUTENTICADOR, 0, null);
 
@@ -145,7 +151,7 @@ public class AutenticacaoService {
                     a.setUltimoPasso(passo);
                     a.setUltimoUso(clock.instant());
                     autenticadores.save(a);
-                    falhasPorIp.zerar(chaveIp);
+                    falhas.apagarDoIp(chaveIp);
                     return new Resultado(Situacao.OK, 0, criarSessao(a.getId()));
                 }
             }
@@ -286,13 +292,34 @@ public class AutenticacaoService {
         return aceito;
     }
 
+    /** Segundos até liberar o login para este IP; 0 se liberado. */
     private long bloqueio(String chaveIp) {
-        return Math.max(falhasPorIp.segundosBloqueado(chaveIp), falhasGerais.segundosBloqueado("*"));
+        Instant agora = clock.instant();
+        long espera = 0;
+        Instant desdeIp = agora.minus(JANELA_IP);
+        if (falhas.countByIpAndOcorreuEmAfter(chaveIp, desdeIp) >= MAX_FALHAS_IP) {
+            espera = Math.max(espera, ate(falhas.findFirstByIpAndOcorreuEmAfterOrderByOcorreuEmAsc(chaveIp, desdeIp), JANELA_IP, agora));
+        }
+        for (Object[] regra : new Object[][]{{MAX_FALHAS_HORA, Duration.ofHours(1)}, {MAX_FALHAS_DIA, Duration.ofDays(1)}}) {
+            Duration janela = (Duration) regra[1];
+            Instant desde = agora.minus(janela);
+            if (falhas.countByOcorreuEmAfter(desde) >= (int) regra[0]) {
+                espera = Math.max(espera, ate(falhas.findFirstByOcorreuEmAfterOrderByOcorreuEmAsc(desde), janela, agora));
+            }
+        }
+        return espera;
+    }
+
+    /** Segundos até a falha mais antiga da janela sair dela. */
+    private static long ate(Optional<FalhaLogin> maisAntiga, Duration janela, Instant agora) {
+        return maisAntiga.map(f -> Math.max(1, (Duration.between(agora, f.getOcorreuEm().plus(janela)).toMillis() + 999) / 1000))
+                .orElse(1L);
     }
 
     private void registrarFalha(String chaveIp) {
-        falhasPorIp.registrarFalha(chaveIp);
-        falhasGerais.registrarFalha("*");
+        Instant agora = clock.instant();
+        falhas.save(new FalhaLogin(chaveIp.length() > 64 ? chaveIp.substring(0, 64) : chaveIp, agora));
+        falhas.apagarAntesDe(agora.minus(Duration.ofDays(2))); // mantém a tabela pequena
     }
 
     private void limparPendentes() {

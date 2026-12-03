@@ -24,9 +24,8 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<Map<String, Object>> entrar(@RequestBody(required = false) Map<String, String> dados,
                                                       HttpServletRequest req) {
-        AutenticacaoService.Resultado r = autenticacao.entrar(campo(dados, "senha"), campo(dados, "codigo"),
-                ClienteHttp.ip(req));
-        return responder(r, req);
+        AutenticacaoService.Resultado r = autenticacao.entrar(campo(dados, "codigo"), ClienteHttp.ip(req));
+        return responder(r, req, "Código inválido.");
     }
 
     /** Passo 1 do cadastro: confere a senha mestra e devolve o QR Code e a chave para o app. */
@@ -36,7 +35,8 @@ public class AuthController {
         AutenticacaoService.CadastroIniciado c = autenticacao.iniciarCadastro(campo(dados, "senha"), campo(dados, "nome"),
                 ClienteHttp.ip(req));
         if (c.situacao() != AutenticacaoService.Situacao.OK) {
-            return responder(new AutenticacaoService.Resultado(c.situacao(), c.esperarSegundos(), null), req);
+            return responder(new AutenticacaoService.Resultado(c.situacao(), c.esperarSegundos(), null), req,
+                    "Senha mestra incorreta.");
         }
         Map<String, Object> corpo = new LinkedHashMap<>();
         corpo.put("status", "ok");
@@ -53,7 +53,7 @@ public class AuthController {
                                                                  HttpServletRequest req) {
         AutenticacaoService.Resultado r = autenticacao.confirmarCadastro(campo(dados, "id"), campo(dados, "codigo"),
                 ClienteHttp.ip(req));
-        return responder(r, req);
+        return responder(r, req, "Código inválido. Confira se o app mostra o código de \"Registro de Atrasos\".");
     }
 
     @PostMapping("/logout")
@@ -71,13 +71,14 @@ public class AuthController {
                 "existeAutenticador", autenticacao.configurado() && autenticacao.existeAutenticador());
     }
 
-    private ResponseEntity<Map<String, Object>> responder(AutenticacaoService.Resultado r, HttpServletRequest req) {
+    private ResponseEntity<Map<String, Object>> responder(AutenticacaoService.Resultado r, HttpServletRequest req,
+                                                          String mensagemInvalido) {
         return switch (r.situacao()) {
             case OK -> ResponseEntity.ok()
                     .header(HttpHeaders.SET_COOKIE, cookie(r.cookie(), autenticacao.duracaoSessao(), req).toString())
                     .body(Map.of("status", "ok"));
             case INVALIDO -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("status", "invalido", "mensagem", "Senha ou código inválido."));
+                    .body(Map.of("status", "invalido", "mensagem", mensagemInvalido));
             case SEM_AUTENTICADOR -> ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(Map.of("status", "sem_autenticador", "mensagem",
                             "Nenhum app autenticador cadastrado. Cadastre um para entrar."));
