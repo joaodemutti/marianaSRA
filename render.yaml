@@ -22,6 +22,12 @@ services:
         sync: false
       - key: SPRING_DATASOURCE_DRIVER_CLASS_NAME
         value: org.postgresql.Driver
+      # Login da administração (senha + app autenticador). Sem elas, a
+      # administração fica fechada. AUTH_TOTP_SECRET: chave em Base32.
+      - key: AUTH_SENHA
+        sync: false
+      - key: AUTH_TOTP_SECRET
+        sync: false
       # Console do H2 não faz sentido em produção
       - key: SPRING_H2_CONSOLE_ENABLED
         value: "false"

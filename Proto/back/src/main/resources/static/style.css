@@ -60,6 +60,14 @@ header h1 {
     text-decoration: none;
 }
 
+.link-admin--sair {
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: bold;
+}
+
 .link-admin:hover,
 .link-admin:focus-visible,
 .link-admin--ativo {
@@ -561,4 +569,16 @@ tbody tr:nth-child(even) {
 
 .modal-leitor .btn-submit {
     width: 100%;
+}
+
+.btn-link {
+    background: none;
+    border: 0;
+    color: var(--senai-red);
+    cursor: pointer;
+    font: inherit;
+    font-weight: bold;
+    margin-left: 6px;
+    padding: 0;
+    text-decoration: underline;
 }

@@ -1,16 +1,23 @@
 package com.senai.mariana.controllers;
 
+import com.senai.mariana.auth.ClienteHttp;
+import com.senai.mariana.auth.LimiteTentativas;
 import com.senai.mariana.models.Aluno;
 import com.senai.mariana.repositories.AlunoRepository;
 import com.senai.mariana.services.TokenPontoService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Identificação do aluno pela carteirinha.
@@ -22,8 +29,11 @@ import java.util.Optional;
  *
  * Estes endpoints são públicos (usados pela tela de ponto), então devolvem o
  * mínimo: só o nome do aluno e um token de ponto de uso único, exigido para
- * registrar. Nada de CPF, matrícula ou turma: o código do QR é sequencial e
- * permitiria levantar dados de outros alunos.
+ * registrar. Nada de CPF, matrícula ou turma.
+ *
+ * Proteções contra quem tenta adivinhar códigos (o do QR é sequencial):
+ * leituras sem sucesso são limitadas por IP, e o vínculo público só vale para
+ * aluno sem carteirinha (trocar o vínculo é tarefa da administração).
  */
 @RestController
 @RequestMapping("/api/carteirinha")
@@ -31,9 +41,13 @@ import java.util.Optional;
 public class CarteirinhaController {
 
     private static final int TAMANHO_MAXIMO_CODIGO = 64;
+    /** Generoso para a fila da entrada (vários alunos atrás do mesmo IP da escola). */
+    static final int MAXIMO_FALHAS_POR_IP = 30;
+    static final Duration JANELA_FALHAS = Duration.ofMinutes(10);
 
     private final AlunoRepository alunoRepository;
     private final TokenPontoService tokenPontoService;
+    private final LimiteTentativas falhasPorIp = new LimiteTentativas(MAXIMO_FALHAS_POR_IP, JANELA_FALHAS, Clock.systemUTC());
 
     public CarteirinhaController(AlunoRepository alunoRepository, TokenPontoService tokenPontoService) {
         this.alunoRepository = alunoRepository;
@@ -42,15 +56,18 @@ public class CarteirinhaController {
 
     /** Busca o aluno vinculado ao código lido do QR Code. */
     @GetMapping
-    public ResponseEntity<Map<String, Object>> buscar(@RequestParam(value = "codigo", required = false) String codigo) {
-        String codigoNormalizado = normalizarCodigo(codigo);
-        if (codigoNormalizado == null) {
-            return responder(HttpStatus.BAD_REQUEST, "codigo_invalido", "Código da carteirinha inválido.", null);
-        }
-        return alunoRepository.findByCodigoCarteirinha(codigoNormalizado)
-                .map(aluno -> responder(HttpStatus.OK, "encontrado", "Aluno encontrado: " + aluno.getNome() + ".", aluno))
-                .orElseGet(() -> responder(HttpStatus.NOT_FOUND, "nao_encontrado",
-                        "Carteirinha não cadastrada.", null));
+    public ResponseEntity<Map<String, Object>> buscar(@RequestParam(value = "codigo", required = false) String codigo,
+                                                      HttpServletRequest req) {
+        return comLimite(req, () -> {
+            String codigoNormalizado = normalizarCodigo(codigo);
+            if (codigoNormalizado == null) {
+                return responder(HttpStatus.BAD_REQUEST, "codigo_invalido", "Código da carteirinha inválido.", null);
+            }
+            return alunoRepository.findByCodigoCarteirinha(codigoNormalizado)
+                    .map(aluno -> responder(HttpStatus.OK, "encontrado", "Aluno encontrado: " + aluno.getNome() + ".", aluno))
+                    .orElseGet(() -> responder(HttpStatus.NOT_FOUND, "nao_encontrado",
+                            "Carteirinha não cadastrada.", null));
+        });
     }
 
     /**
@@ -58,52 +75,80 @@ public class CarteirinhaController {
      * POST para o CPF não ficar em URL nem em logs de acesso.
      */
     @PostMapping("/cpf")
-    public ResponseEntity<Map<String, Object>> buscarPorCpf(@RequestBody(required = false) Map<String, String> dados) {
-        String cpf = normalizarCpf(dados == null ? null : dados.get("cpf"));
-        if (cpf == null) {
-            return responder(HttpStatus.BAD_REQUEST, "cpf_invalido",
-                    "O código de barras lido não é um CPF válido.", null);
-        }
-        return alunoRepository.findByCpf(cpf)
-                .map(aluno -> responder(HttpStatus.OK, "encontrado", "Aluno encontrado: " + aluno.getNome() + ".", aluno))
-                .orElseGet(() -> responder(HttpStatus.NOT_FOUND, "aluno_nao_encontrado",
-                        "Nenhum aluno encontrado com o CPF da carteirinha. Verifique se a planilha de alunos foi importada.",
-                        null));
+    public ResponseEntity<Map<String, Object>> buscarPorCpf(@RequestBody(required = false) Map<String, String> dados,
+                                                            HttpServletRequest req) {
+        return comLimite(req, () -> {
+            String cpf = normalizarCpf(dados == null ? null : dados.get("cpf"));
+            if (cpf == null) {
+                return responder(HttpStatus.BAD_REQUEST, "cpf_invalido",
+                        "O código de barras lido não é um CPF válido.", null);
+            }
+            return alunoRepository.findByCpf(cpf)
+                    .map(aluno -> responder(HttpStatus.OK, "encontrado", "Aluno encontrado: " + aluno.getNome() + ".", aluno))
+                    .orElseGet(() -> responder(HttpStatus.NOT_FOUND, "aluno_nao_encontrado",
+                            "Nenhum aluno encontrado com o CPF da carteirinha. Verifique se a planilha de alunos foi importada.",
+                            null));
+        });
     }
 
-    /** Vincula o código do QR Code ao aluno do CPF lido no código de barras. */
+    /** Vincula o código do QR Code ao aluno do CPF lido no código de barras (só se ele não tiver carteirinha). */
     @PostMapping("/vincular")
     @Transactional
-    public ResponseEntity<Map<String, Object>> vincular(@RequestBody(required = false) Map<String, String> dados) {
-        String codigo = normalizarCodigo(dados == null ? null : dados.get("codigo"));
-        if (codigo == null) {
-            return responder(HttpStatus.BAD_REQUEST, "codigo_invalido", "Código da carteirinha inválido.", null);
-        }
-        String cpf = normalizarCpf(dados.get("cpf"));
-        if (cpf == null) {
-            return responder(HttpStatus.BAD_REQUEST, "cpf_invalido",
-                    "O código de barras lido não é um CPF válido.", null);
-        }
+    public ResponseEntity<Map<String, Object>> vincular(@RequestBody(required = false) Map<String, String> dados,
+                                                        HttpServletRequest req) {
+        return comLimite(req, () -> {
+            String codigo = normalizarCodigo(dados == null ? null : dados.get("codigo"));
+            if (codigo == null) {
+                return responder(HttpStatus.BAD_REQUEST, "codigo_invalido", "Código da carteirinha inválido.", null);
+            }
+            String cpf = normalizarCpf(dados.get("cpf"));
+            if (cpf == null) {
+                return responder(HttpStatus.BAD_REQUEST, "cpf_invalido",
+                        "O código de barras lido não é um CPF válido.", null);
+            }
 
-        Optional<Aluno> encontrado = alunoRepository.findByCpf(cpf);
-        if (encontrado.isEmpty()) {
-            return responder(HttpStatus.NOT_FOUND, "aluno_nao_encontrado",
-                    "Nenhum aluno encontrado com o CPF da carteirinha. Verifique se a planilha de alunos foi importada.",
-                    null);
-        }
-        Aluno aluno = encontrado.get();
+            Optional<Aluno> encontrado = alunoRepository.findByCpf(cpf);
+            if (encontrado.isEmpty()) {
+                return responder(HttpStatus.NOT_FOUND, "aluno_nao_encontrado",
+                        "Nenhum aluno encontrado com o CPF da carteirinha. Verifique se a planilha de alunos foi importada.",
+                        null);
+            }
+            Aluno aluno = encontrado.get();
 
-        Optional<Aluno> donoDoCodigo = alunoRepository.findByCodigoCarteirinha(codigo);
-        if (donoDoCodigo.isPresent() && !donoDoCodigo.get().getId().equals(aluno.getId())) {
-            return responder(HttpStatus.CONFLICT, "codigo_em_uso",
-                    "Esta carteirinha já está vinculada a outro aluno.", null);
-        }
+            Optional<Aluno> donoDoCodigo = alunoRepository.findByCodigoCarteirinha(codigo);
+            if (donoDoCodigo.isPresent() && !donoDoCodigo.get().getId().equals(aluno.getId())) {
+                return responder(HttpStatus.CONFLICT, "codigo_em_uso",
+                        "Esta carteirinha já está vinculada a outro aluno. Procure a administração.", null);
+            }
+            // Trocar uma carteirinha já vinculada só pela administração: quem soubesse
+            // o CPF de um aluno poderia, senão, "sequestrar" o vínculo dele.
+            if (aluno.getCodigoCarteirinha() != null && !aluno.getCodigoCarteirinha().equals(codigo)) {
+                return responder(HttpStatus.CONFLICT, "aluno_ja_vinculado",
+                        "Este aluno já tem outra carteirinha vinculada. Procure a administração.", null);
+            }
 
-        // Um código diferente já vinculado é substituído (ex.: carteirinha nova).
-        aluno.setCodigoCarteirinha(codigo);
-        alunoRepository.save(aluno);
-        return responder(HttpStatus.OK, "vinculado",
-                "Carteirinha vinculada. Aluno encontrado: " + aluno.getNome() + ".", aluno);
+            aluno.setCodigoCarteirinha(codigo);
+            alunoRepository.save(aluno);
+            return responder(HttpStatus.OK, "vinculado",
+                    "Carteirinha vinculada. Aluno encontrado: " + aluno.getNome() + ".", aluno);
+        });
+    }
+
+    /** Recusa IPs com muitas leituras sem sucesso e conta as novas falhas. */
+    private ResponseEntity<Map<String, Object>> comLimite(HttpServletRequest req,
+                                                          Supplier<ResponseEntity<Map<String, Object>>> acao) {
+        String ip = ClienteHttp.ip(req);
+        long espera = falhasPorIp.segundosBloqueado(ip);
+        if (espera > 0) {
+            ResponseEntity<Map<String, Object>> bloqueio = responder(HttpStatus.TOO_MANY_REQUESTS, "muitas_tentativas",
+                    "Muitas leituras não reconhecidas. Aguarde alguns minutos ou procure a administração.", null);
+            return ResponseEntity.status(bloqueio.getStatusCode())
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(espera))
+                    .body(bloqueio.getBody());
+        }
+        ResponseEntity<Map<String, Object>> resposta = acao.get();
+        if (!resposta.getStatusCode().is2xxSuccessful()) falhasPorIp.registrarFalha(ip);
+        return resposta;
     }
 
     private ResponseEntity<Map<String, Object>> responder(HttpStatus status, String situacao, String mensagem, Aluno aluno) {

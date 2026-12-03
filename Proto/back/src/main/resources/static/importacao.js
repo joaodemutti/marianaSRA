@@ -87,6 +87,9 @@ function renderizarAlunos() {
             <td>${escaparHtml(aluno.turma)}</td>
             <td>${escaparHtml(aluno.curso)}</td>
             <td>${escaparHtml(aluno.tipoCurso)}</td>
+            <td>${aluno.carteirinhaVinculada
+                ? `Vinculada <button type="button" class="btn-link" data-desvincular="${Number(aluno.id)}">Desvincular</button>`
+                : "—"}</td>
         </tr>
     `).join("");
 }
@@ -167,6 +170,24 @@ formImportacao.addEventListener("submit", async (event) => {
     } finally {
         btnImportar.disabled = false;
         btnImportar.textContent = "Importar Planilha";
+    }
+});
+
+// Desvincular carteirinha (ex.: aluno recebeu carteirinha nova)
+listaAlunos.addEventListener("click", async (evento) => {
+    const botao = evento.target.closest("[data-desvincular]");
+    if (!botao) return;
+    const aluno = alunosCarregados.find((a) => a.id === Number(botao.dataset.desvincular));
+    if (!aluno || !window.confirm(`Desvincular a carteirinha de ${aluno.nome}? Na próxima leitura do QR Code será pedido o código de barras para vincular de novo.`)) return;
+    botao.disabled = true;
+    try {
+        const resposta = await fetch(`${API_BASE}/alunos/${aluno.id}/carteirinha/desvincular`, { method: "POST" });
+        if (!resposta.ok) throw new Error();
+        exibirFeedback(`Carteirinha de ${aluno.nome} desvinculada.`, "sucesso");
+        await carregarDados();
+    } catch (erro) {
+        botao.disabled = false;
+        exibirFeedback("Não foi possível desvincular a carteirinha.", "erro-rede");
     }
 });
 

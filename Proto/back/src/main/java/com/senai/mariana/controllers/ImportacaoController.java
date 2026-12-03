@@ -15,7 +15,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(origins = "*")
 public class ImportacaoController {
 
     private final ImportacaoPlanilhaService importacaoPlanilhaService;
@@ -57,6 +56,18 @@ public class ImportacaoController {
         return ResponseEntity.ok(alunos);
     }
 
+    /** Desfaz o vínculo da carteirinha (ex.: aluno recebeu carteirinha nova). Só administração. */
+    @PostMapping("/alunos/{id}/carteirinha/desvincular")
+    public ResponseEntity<Map<String, Object>> desvincularCarteirinha(@PathVariable Integer id) {
+        return alunoRepository.findById(id)
+                .map(aluno -> {
+                    aluno.setCodigoCarteirinha(null);
+                    alunoRepository.save(aluno);
+                    return ResponseEntity.ok(Map.<String, Object>of("status", "desvinculado"));
+                })
+                .orElseGet(() -> ResponseEntity.status(404).body(Map.of("status", "nao_encontrado")));
+    }
+
     @GetMapping("/turmas")
     public ResponseEntity<List<Turma>> listarTurmas() {
         return ResponseEntity.ok(turmaRepository.findAll());
@@ -70,6 +81,7 @@ public class ImportacaoController {
         item.put("turma", aluno.getTurma().getCodigoTurma());
         item.put("curso", aluno.getTurma().getCurso());
         item.put("tipoCurso", aluno.getTurma().getTipoCurso());
+        item.put("carteirinhaVinculada", aluno.getCodigoCarteirinha() != null);
         return item;
     }
 }

@@ -63,7 +63,7 @@ class ImportacaoIdempotenteTests {
         assertEquals(2, primeira.get("turmasCriadas"));
 
         // Dados que não vêm da planilha precisam sobreviver à reimportação.
-        carteirinhaController.vincular(Map.of("codigo", "90000000002100822270", "cpf", "52998224725"));
+        carteirinhaController.vincular(Map.of("codigo", "90000000002100822270", "cpf", "52998224725"), req());
         Integer anaId = alunoRepository.findByMatricula("26100001").orElseThrow().getId();
         presencaController.registrarPonto(Map.of("token", tokenPontoService.emitir(anaId), "tipo", "Atraso"));
         List<String> antes = retrato();
@@ -132,5 +132,12 @@ class ImportacaoIdempotenteTests {
                         String.valueOf(a.getCodigoCarteirinha()), String.valueOf(a.getTurma().getId()),
                         String.valueOf(a.getCriadoEm())))
                 .toList();
+    }
+
+    /** Requisição com IP aleatório, para o limite por IP não interferir entre testes. */
+    private static org.springframework.mock.web.MockHttpServletRequest req() {
+        org.springframework.mock.web.MockHttpServletRequest r = new org.springframework.mock.web.MockHttpServletRequest();
+        r.setRemoteAddr("10.9." + (int) (Math.random() * 250) + "." + (int) (Math.random() * 250));
+        return r;
     }
 }

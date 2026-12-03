@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Entrar na administração</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>Administração</h1>
+        <a href="index.html" class="link-admin">Voltar ao registro</a>
+    </header>
+
+    <main class="container">
+        <div class="card">
+            <form class="formulario" id="formulario-login" novalidate>
+                <p class="identificacao__titulo">Entre com a senha e o código do app autenticador.</p>
+
+                <div class="input-group">
+                    <label for="senha">Senha:</label>
+                    <input type="password" id="senha" name="senha" autocomplete="current-password" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="codigo">Código do autenticador (6 dígitos):</label>
+                    <input type="text" id="codigo" name="codigo" inputmode="numeric" autocomplete="one-time-code"
+                           pattern="[0-9]{6}" maxlength="6" required>
+                </div>
+
+                <button type="submit" id="btn-entrar" class="btn-submit">Entrar</button>
+                <div id="feedback-login" class="feedback" role="status" aria-live="polite" hidden></div>
+            </form>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Senai. Todos os direitos reservados.</p>
+    </footer>
+    <script src="login.js"></script>
+</body>
+</html>

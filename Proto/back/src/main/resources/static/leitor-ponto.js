@@ -179,6 +179,7 @@
                 if (!r) return;
                 if (r.ok && r.dados.aluno) return concluir(s, r.dados);
                 if (r.status === 404 && r.dados.status === 'nao_encontrado') return pedirCodigoDeBarras(s, codigo);
+                if (r.status === 429) return encerrarComErro(r.dados.mensagem, true);
                 encerrarComErro(r.dados.mensagem || ERRO_REDE);
             });
     }
@@ -200,7 +201,10 @@
         if (!r) return;
         if (r.ok && r.dados.aluno) return concluir(s, r.dados);
         if (r.status === 404) return encerrarComErro(ALUNO_NAO_ENCONTRADO, true);
-        if (r.dados.status === 'cpf_invalido') return encerrarComErro(r.dados.mensagem, true);
+        // CPF inválido, carteirinha já vinculada, muitas tentativas: também são resultado da leitura.
+        if (r.dados.status === 'cpf_invalido' || r.status === 409 || r.status === 429) {
+            return encerrarComErro(r.dados.mensagem, true);
+        }
         encerrarComErro(r.dados.mensagem || ERRO_REDE);
     }
 

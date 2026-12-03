@@ -56,7 +56,7 @@ class TokenPontoTests {
     }
 
     private String tokenDaBusca() {
-        ResponseEntity<Map<String, Object>> busca = carteirinhaController.buscarPorCpf(Map.of("cpf", "52998224725"));
+        ResponseEntity<Map<String, Object>> busca = carteirinhaController.buscarPorCpf(Map.of("cpf", "52998224725"), req());
         return (String) busca.getBody().get("tokenPonto");
     }
 
@@ -129,5 +129,12 @@ class TokenPontoTests {
         @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
         @Override public Clock withZone(java.time.ZoneId zone) { return this; }
         @Override public Instant instant() { return agora; }
+    }
+
+    /** Requisição com IP aleatório, para o limite por IP não interferir entre testes. */
+    private static org.springframework.mock.web.MockHttpServletRequest req() {
+        org.springframework.mock.web.MockHttpServletRequest r = new org.springframework.mock.web.MockHttpServletRequest();
+        r.setRemoteAddr("10.9." + (int) (Math.random() * 250) + "." + (int) (Math.random() * 250));
+        return r;
     }
 }

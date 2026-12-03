@@ -1,0 +1,92 @@
+package com.senai.mariana;
+
+import com.senai.mariana.auth.Totp;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Rotas protegidas contra um servidor real (inclui a normalização de caminhos do Tomcat). */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class ProtecaoRotasTests {
+
+    @LocalServerPort
+    private int porta;
+
+    private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+
+    private HttpResponse<String> get(String caminho, String cookie) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + porta + caminho)).GET();
+        if (cookie != null) b.header("Cookie", cookie);
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> post(String caminho, String json, String cookie) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + porta + caminho))
+                .header("Content-Type", "application/json")
+                .header("X-Forwarded-For", "203.0.113.7")
+                .POST(HttpRequest.BodyPublishers.ofString(json));
+        if (cookie != null) b.header("Cookie", cookie);
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void administracaoFechadaETelaDePontoAberta() throws Exception {
+        // Públicos
+        for (String caminho : List.of("/", "/index.html", "/login.html", "/app.js", "/style.css",
+                "/js/leitor-codigo-barras.js", "/vendor/barcode-detector-3.2.5/ponyfill.js")) {
+            assertEquals(200, get(caminho, null).statusCode(), caminho);
+        }
+        assertEquals(404, get("/api/carteirinha?codigo=nao-existe", null).statusCode());
+        assertEquals(401, post("/api/frequencia/ponto", "{\"token\":\"x\"}", null).statusCode());
+
+        // APIs da administração: 401 sem sessão
+        for (String caminho : List.of("/api/alunos", "/api/turmas", "/api/frequencia/registrar",
+                "/api/alunos;x=y", "/api//alunos", "/js/../api/alunos", "/api/alunos/", "/API/alunos")) {
+            int status = get(caminho, null).statusCode();
+            assertTrue(status == 401 || status == 400, caminho + " -> " + status);
+        }
+        assertEquals(401, post("/api/importacao/alunos", "{}", null).statusCode());
+        assertEquals(401, post("/api/alunos/1/carteirinha/desvincular", "{}", null).statusCode());
+
+        // Páginas da administração: redireciona para o login guardando o destino
+        HttpResponse<String> relatorio = get("/relatorio.html", null);
+        assertEquals(302, relatorio.statusCode());
+        assertTrue(relatorio.headers().firstValue("Location").orElse("").endsWith("/login.html?voltar=%2Frelatorio.html"));
+        assertEquals(302, get("/importacao.html", null).statusCode());
+        assertEquals(302, get("/relatorio.js", null).statusCode());
+
+        // Login errado não abre
+        assertEquals(401, post("/api/auth/login", "{\"senha\":\"errada-errada\",\"codigo\":\"123456\"}", null).statusCode());
+
+        // Login certo abre a administração
+        String codigo = Totp.codigo(Totp.decodificarBase32("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
+                Totp.passo(System.currentTimeMillis() / 1000));
+        HttpResponse<String> login = post("/api/auth/login",
+                "{\"senha\":\"senha-de-teste-123\",\"codigo\":\"" + codigo + "\"}", null);
+        assertEquals(200, login.statusCode(), login.body());
+        String setCookie = login.headers().firstValue("Set-Cookie").orElseThrow();
+        assertTrue(setCookie.contains("HttpOnly") && setCookie.contains("SameSite=Strict"), setCookie);
+        String cookie = setCookie.split(";", 2)[0];
+
+        assertEquals(200, get("/api/alunos", cookie).statusCode());
+        HttpResponse<String> relatorioLogado = get("/relatorio.html", cookie);
+        assertEquals(200, relatorioLogado.statusCode());
+        assertEquals("no-store", relatorioLogado.headers().firstValue("Cache-Control").orElse(""));
+        assertTrue(get("/api/auth/sessao", cookie).body().contains("\"autenticado\":true"));
+
+        // Cookie adulterado não serve
+        assertEquals(401, get("/api/alunos", cookie + "x").statusCode());
+
+        // Sair apaga o cookie
+        HttpResponse<String> sair = post("/api/auth/logout", "{}", cookie);
+        assertTrue(sair.headers().firstValue("Set-Cookie").orElse("").contains("Max-Age=0"));
+    }
+}
