@@ -100,12 +100,21 @@
 
     // Estado final de erro: câmera fechada, mensagem no modal e na tela, e fala
     // (sempre, se for o resultado da leitura; senão, só no modo de voz).
-    function encerrarComErro(texto, falarSempre) {
+    // textoFala: o que é falado, quando diferente do que aparece (ex.: sem o CPF).
+    function encerrarComErro(texto, falarSempre, textoFala) {
+        var fala = textoFala || texto;
         camera.hidden = true;
         botaoFechar.textContent = 'Fechar';
-        mostrar(texto, !falarSempre);
-        if (falarSempre) anunciar(texto);
+        mostrar(texto, false);
+        if (falarSempre) anunciar(fala); else falar(fala);
         if (typeof window.mostrarFeedback === 'function') window.mostrarFeedback(texto, 'erro-validacao');
+    }
+
+    // "Aluno não encontrado (CPF lido: ...). Procure a administração." — o CPF
+    // aparece na tela para conferir a leitura, mas não é falado.
+    function comLido(mensagem, valorLido) {
+        var lido = LeitorCodigoBarras.descreverLido(valorLido);
+        return mensagem.replace(/\.\s*/, ' (' + lido + '). ');
     }
 
     function sessaoAtiva(s) {
@@ -141,7 +150,7 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ cpf: cpf })
-            }).then(function (r) { tratarRespostaPorCpf(s, r); });
+            }).then(function (r) { tratarRespostaPorCpf(s, r, cpf); });
         });
     }
 
@@ -193,17 +202,20 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ codigo: codigo, cpf: cpf })
-            }).then(function (r) { tratarRespostaPorCpf(s, r); });
+            }).then(function (r) { tratarRespostaPorCpf(s, r, cpf); });
         });
     }
 
     // Resposta das buscas pelo CPF do código de barras (direto ou no vínculo).
-    function tratarRespostaPorCpf(s, r) {
+    function tratarRespostaPorCpf(s, r, valorLido) {
         if (!r) return;
         if (r.ok && r.dados.aluno) return concluir(s, r.dados);
-        if (r.status === 404) return encerrarComErro(ALUNO_NAO_ENCONTRADO, true);
-        // CPF inválido, carteirinha já vinculada, muitas tentativas: também são resultado da leitura.
-        if (r.dados.status === 'cpf_invalido' || r.status === 409 || r.status === 429) {
+        if (r.status === 404) return encerrarComErro(comLido(ALUNO_NAO_ENCONTRADO, valorLido), true, ALUNO_NAO_ENCONTRADO);
+        if (r.dados.status === 'cpf_invalido') {
+            return encerrarComErro(comLido(r.dados.mensagem, valorLido), true, r.dados.mensagem);
+        }
+        // Carteirinha já vinculada, muitas tentativas: também são resultado da leitura.
+        if (r.status === 409 || r.status === 429) {
             return encerrarComErro(r.dados.mensagem, true);
         }
         encerrarComErro(r.dados.mensagem || ERRO_REDE);

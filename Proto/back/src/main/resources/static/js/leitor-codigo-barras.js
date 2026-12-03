@@ -489,8 +489,24 @@
         return controle;
     }
 
+    /**
+     * Descreve o que foi lido num código de barras, para mostrar na tela:
+     * "CPF lido: 000.000.000-00" (aceita zeros extras à esquerda, como no ITF)
+     * ou, se não for um CPF, "código lido: ...".
+     */
+    function descreverLido(valor) {
+        var texto = String(valor == null ? '' : valor).trim();
+        var digitos = /^[\d.\-\s]+$/.test(texto) ? texto.replace(/\D/g, '').replace(/^0+(?=\d{11}$)/, '') : '';
+        if (digitos.length >= 8 && digitos.length <= 11) {
+            var cpf = ('00000000000' + digitos).slice(-11);
+            return 'CPF lido: ' + cpf.slice(0, 3) + '.' + cpf.slice(3, 6) + '.' + cpf.slice(6, 9) + '-' + cpf.slice(9);
+        }
+        return 'código lido: ' + (texto.length > 40 ? texto.slice(0, 40) + '…' : texto);
+    }
+
     global.LeitorCodigoBarras = Object.freeze({
         ler: ler,
+        descreverLido: descreverLido,
         continuo: continuo,
         ERROS: ERROS,
         FORMATOS_PADRAO: Object.freeze(FORMATOS_PADRAO.slice()),

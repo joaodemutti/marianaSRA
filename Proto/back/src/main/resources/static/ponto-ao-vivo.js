@@ -75,9 +75,10 @@
         leitor.retomar();
     }
 
-    function erroDaLeitura(texto) {
+    // textoFala: o que é falado, quando diferente do que aparece (ex.: sem o CPF).
+    function erroDaLeitura(texto, textoFala) {
         feedback(texto, 'erro-validacao');
-        falarSempre(texto);
+        falarSempre(textoFala || texto);
         voltarAProcurar();
     }
 
@@ -109,9 +110,15 @@
     }
 
     // Resposta das buscas pelo CPF (código de barras direto ou no vínculo).
-    function tratarRespostaPorCpf(r) {
+    // O CPF lido aparece na tela (para conferir a leitura), mas não é falado.
+    function comLido(mensagem, valorLido) {
+        return mensagem.replace(/\.\s*/, ' (' + LeitorCodigoBarras.descreverLido(valorLido) + '). ');
+    }
+
+    function tratarRespostaPorCpf(r, valorLido) {
         if (r.ok && r.dados.aluno) return identificado(r.dados);
-        if (r.status === 404) return erroDaLeitura(ALUNO_NAO_ENCONTRADO);
+        if (r.status === 404) return erroDaLeitura(comLido(ALUNO_NAO_ENCONTRADO, valorLido), ALUNO_NAO_ENCONTRADO);
+        if (r.dados.status === 'cpf_invalido') return erroDaLeitura(comLido(r.dados.mensagem, valorLido), r.dados.mensagem);
         erroDaLeitura(r.dados.mensagem || ERRO_REDE);
     }
 
@@ -141,14 +148,15 @@
     function consultarCpf(cpf) {
         estado = 'consultando';
         mostrarStatus('Buscando aluno...');
-        postJson('/carteirinha/cpf', { cpf: cpf }).then(tratarRespostaPorCpf, function () { erroDaLeitura(ERRO_REDE); });
+        postJson('/carteirinha/cpf', { cpf: cpf }).then(function (r) { tratarRespostaPorCpf(r, cpf); },
+            function () { erroDaLeitura(ERRO_REDE); });
     }
 
     function vincular(codigo, cpf) {
         clearTimeout(prazoVinculo);
         estado = 'consultando';
         mostrarStatus('Vinculando carteirinha...');
-        postJson('/carteirinha/vincular', { codigo: codigo, cpf: cpf }).then(tratarRespostaPorCpf,
+        postJson('/carteirinha/vincular', { codigo: codigo, cpf: cpf }).then(function (r) { tratarRespostaPorCpf(r, cpf); },
             function () { erroDaLeitura(ERRO_REDE); });
     }
 
