@@ -45,7 +45,7 @@ class BackupTests {
         final List<byte[]> anexos = new ArrayList<>();
         boolean configurado = true;
         boolean falhar = false;
-        EmailFalso() { super("chave", null); }
+        EmailFalso() { super("chave", "", null); }
         @Override public boolean configurado() { return configurado; }
         @Override public Envio enviar(String assunto, String html, String nome, byte[] anexo) {
             if (falhar) return new Envio(false, "Brevo respondeu 500");

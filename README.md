@@ -98,13 +98,13 @@ cd Proto/back
 | :--- | :--- |
 | `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Banco (Neon) |
 | `AUTH_SENHA` | **Senha mestra** (12+ caracteres): entra na administração junto com o código do app autenticador e cadastra novos apps |
-| `BREVO_API_KEY` | Chave da API da Brevo, para enviar o backup por e-mail (o Render gratuito bloqueia SMTP) |
+| `RESEND_API_KEY` **ou** `BREVO_API_KEY` | Envio do backup por e-mail por API (o Render gratuito bloqueia SMTP). A Resend é a mais simples: sem domínio próprio, envia de `onboarding@resend.dev` e só para o e-mail da conta Resend |
 
 Sem `AUTH_SENHA`, a administração fica fechada.
 
 ### Primeiro acesso
 1. Abra `/login.html` → **Cadastrar app autenticador** → senha mestra + nome → leia o QR Code no Google/Microsoft Authenticator → confirme com o código.
-2. Em **Configurações**, defina a senha das planilhas de backup, os e-mails (destino e remetente verificado na Brevo) e os prazos.
+2. Em **Configurações**, defina a senha das planilhas de backup, o e-mail de destino (com a Resend sem domínio, o e-mail da sua conta Resend; com a Brevo, informe também o remetente verificado) e os prazos.
 
 Cada pessoa cadastra o próprio app; remover um app em Configurações corta o acesso dele. Trocar a senha mestra exige cadastrar os apps e a senha das planilhas de novo (eles ficam criptografados com uma chave derivada dela).
 

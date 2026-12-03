@@ -31,6 +31,7 @@ public class ConfiguracaoController {
     public Map<String, Object> ler(HttpServletRequest req) {
         Map<String, Object> m = new LinkedHashMap<>(config.paraTela());
         m.put("chaveApiEmail", email.chaveApiConfigurada());
+        m.put("provedorEmail", email.provedor());
         m.put("autenticadores", autenticacao.listar());
         m.put("autenticadorAtual", autenticacao.sessao(ClienteHttp.cookie(req, AutenticacaoService.COOKIE_SESSAO)).orElse(null));
         return m;

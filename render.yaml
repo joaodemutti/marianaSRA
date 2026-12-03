@@ -28,7 +28,11 @@ services:
       # na tela Configurações. Sem ela, a administração fica fechada.
       - key: AUTH_SENHA
         sync: false
-      # Envio do backup por e-mail (API da Brevo; o plano gratuito bloqueia SMTP).
+      # Envio do backup por e-mail por API (o plano gratuito bloqueia SMTP).
+      # Basta uma: Resend (mais simples; sem domínio, só entrega no e-mail da
+      # conta Resend) ou Brevo (exige remetente verificado).
+      - key: RESEND_API_KEY
+        sync: false
       - key: BREVO_API_KEY
         sync: false
       # Console do H2 não faz sentido em produção

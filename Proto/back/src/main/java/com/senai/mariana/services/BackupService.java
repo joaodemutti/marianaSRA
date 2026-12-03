@@ -219,6 +219,7 @@ public class BackupService {
         Map<String, Object> s = new LinkedHashMap<>();
         s.put("emailConfigurado", email.configurado());
         s.put("chaveApiEmail", email.chaveApiConfigurada());
+        s.put("provedorEmail", email.provedor());
         s.put("emailDestino", email.destinoMascarado());
         s.put("senhaArquivoConfigurada", senhaConfigurada());
         s.put("automaticoAtivo", automaticoHabilitado && emailPronto());

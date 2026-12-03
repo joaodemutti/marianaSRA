@@ -16,11 +16,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Envio de e-mail pela API HTTP da Brevo (o plano gratuito do Render bloqueia
- * SMTP; HTTPS na porta 443 passa).
+ * Envio de e-mail por API HTTP (o plano gratuito do Render bloqueia SMTP;
+ * HTTPS na porta 443 passa). Dois provedores, escolhidos pela chave presente
+ * no Render:
  *
- * A chave da API vem de BREVO_API_KEY (Render). Destino e remetente (endereço
- * verificado como remetente na Brevo) são editáveis na tela Configurações.
+ * - Resend (RESEND_API_KEY), o mais simples: sem domínio próprio, envia de
+ *   onboarding@resend.dev e só para o e-mail da conta Resend. O remetente
+ *   pode ficar em branco.
+ * - Brevo (BREVO_API_KEY): exige um remetente verificado na Brevo.
+ *
+ * Se as duas chaves existirem, usa a Resend. Destino e remetente vêm da tela
+ * Configurações.
  */
 @Service
 public class EmailService {
@@ -29,26 +35,41 @@ public class EmailService {
     public record Envio(boolean enviado, String erro) {
     }
 
+    static final String REMETENTE_PADRAO_RESEND = "onboarding@resend.dev";
+    private static final String NOME_REMETENTE = "Registro de Atrasos";
     private static final Logger log = LoggerFactory.getLogger(EmailService.class);
     private static final URI API_BREVO = URI.create("https://api.brevo.com/v3/smtp/email");
+    private static final URI API_RESEND = URI.create("https://api.resend.com/emails");
 
-    private final String chaveApi;
+    private final String chaveBrevo;
+    private final String chaveResend;
     private final ConfiguracaoService config;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     private final ObjectMapper json = new ObjectMapper();
 
-    public EmailService(@Value("${backup.brevo-api-key:}") String chaveApi, ConfiguracaoService config) {
-        this.chaveApi = chaveApi == null ? "" : chaveApi.trim();
+    public EmailService(@Value("${backup.brevo-api-key:}") String chaveBrevo,
+                        @Value("${backup.resend-api-key:}") String chaveResend,
+                        ConfiguracaoService config) {
+        this.chaveBrevo = chaveBrevo == null ? "" : chaveBrevo.trim();
+        this.chaveResend = chaveResend == null ? "" : chaveResend.trim();
         this.config = config;
     }
 
+    /** "Resend", "Brevo" ou vazio, conforme a chave configurada no Render. */
+    public String provedor() {
+        if (!chaveResend.isEmpty()) return "Resend";
+        if (!chaveBrevo.isEmpty()) return "Brevo";
+        return "";
+    }
+
     public boolean chaveApiConfigurada() {
-        return !chaveApi.isEmpty();
+        return !provedor().isEmpty();
     }
 
     public boolean configurado() {
-        return chaveApiConfigurada() && config != null
-                && config.emailDestino().contains("@") && config.emailRemetente().contains("@");
+        if (!chaveApiConfigurada() || config == null || !config.emailDestino().contains("@")) return false;
+        // Na Resend o remetente pode ficar em branco (usa onboarding@resend.dev).
+        return "Resend".equals(provedor()) || config.emailRemetente().contains("@");
     }
 
     /** Destino com parte do endereço oculta, para mostrar na tela. */
@@ -61,31 +82,63 @@ public class EmailService {
 
     public Envio enviar(String assunto, String html, String nomeAnexo, byte[] anexo) {
         if (!configurado()) return new Envio(false, "E-mail não configurado.");
+        String provedor = provedor();
         try {
-            Map<String, Object> corpo = Map.of(
-                    "sender", Map.of("name", "Registro de Atrasos", "email", config.emailRemetente()),
-                    "to", List.of(Map.of("email", config.emailDestino())),
-                    "subject", assunto,
-                    "htmlContent", html,
-                    "attachment", List.of(Map.of("name", nomeAnexo,
-                            "content", Base64.getEncoder().encodeToString(anexo))));
-            HttpRequest req = HttpRequest.newBuilder(API_BREVO)
-                    .timeout(Duration.ofSeconds(60))
-                    .header("api-key", chaveApi)
-                    .header("Content-Type", "application/json")
-                    .header("Accept", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(corpo)))
-                    .build();
+            HttpRequest req = "Resend".equals(provedor)
+                    ? requisicaoResend(assunto, html, nomeAnexo, anexo)
+                    : requisicaoBrevo(assunto, html, nomeAnexo, anexo);
             HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() / 100 == 2) return new Envio(true, null);
-            String erro = "Brevo respondeu " + resp.statusCode() + ": " + resumir(resp.body());
+            String erro = provedor + " respondeu " + resp.statusCode() + ": " + resumir(resp.body());
             log.warn("Falha ao enviar e-mail de backup: {}", erro);
             return new Envio(false, erro);
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             log.warn("Falha ao enviar e-mail de backup", e);
-            return new Envio(false, "Falha de conexão com a Brevo: " + e.getClass().getSimpleName());
+            return new Envio(false, "Falha de conexão com a " + provedor + ": " + e.getClass().getSimpleName());
         }
+    }
+
+    /** Corpo para a API da Resend (separado para teste). */
+    Map<String, Object> corpoResend(String assunto, String html, String nomeAnexo, byte[] anexo) {
+        String remetente = config.emailRemetente().contains("@") ? config.emailRemetente() : REMETENTE_PADRAO_RESEND;
+        return Map.of(
+                "from", NOME_REMETENTE + " <" + remetente + ">",
+                "to", List.of(config.emailDestino()),
+                "subject", assunto,
+                "html", html,
+                "attachments", List.of(Map.of("filename", nomeAnexo,
+                        "content", Base64.getEncoder().encodeToString(anexo))));
+    }
+
+    /** Corpo para a API da Brevo (separado para teste). */
+    Map<String, Object> corpoBrevo(String assunto, String html, String nomeAnexo, byte[] anexo) {
+        return Map.of(
+                "sender", Map.of("name", NOME_REMETENTE, "email", config.emailRemetente()),
+                "to", List.of(Map.of("email", config.emailDestino())),
+                "subject", assunto,
+                "htmlContent", html,
+                "attachment", List.of(Map.of("name", nomeAnexo,
+                        "content", Base64.getEncoder().encodeToString(anexo))));
+    }
+
+    private HttpRequest requisicaoResend(String assunto, String html, String nomeAnexo, byte[] anexo) {
+        return HttpRequest.newBuilder(API_RESEND)
+                .timeout(Duration.ofSeconds(60))
+                .header("Authorization", "Bearer " + chaveResend)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(corpoResend(assunto, html, nomeAnexo, anexo))))
+                .build();
+    }
+
+    private HttpRequest requisicaoBrevo(String assunto, String html, String nomeAnexo, byte[] anexo) {
+        return HttpRequest.newBuilder(API_BREVO)
+                .timeout(Duration.ofSeconds(60))
+                .header("api-key", chaveBrevo)
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(corpoBrevo(assunto, html, nomeAnexo, anexo))))
+                .build();
     }
 
     private static String resumir(String texto) {

@@ -45,8 +45,8 @@
             config.appendChild(item(s.emailConfigurado
                 ? 'E-mail configurado: backups vão para ' + s.emailDestino + '.'
                 : (s.chaveApiEmail
-                    ? 'E-mail não configurado: defina o destino e o remetente em Configurações.'
-                    : 'E-mail não configurado: falta a chave BREVO_API_KEY no Render e os e-mails em Configurações.'),
+                    ? 'E-mail não configurado: defina o e-mail de destino em Configurações.'
+                    : 'E-mail não configurado: falta a chave RESEND_API_KEY (ou BREVO_API_KEY) no Render e o e-mail em Configurações.'),
                 s.emailConfigurado));
             config.appendChild(item(s.automaticoAtivo
                 ? 'Backup automático a cada ' + s.intervaloDias + ' dias; depois do envio, registros com mais de '

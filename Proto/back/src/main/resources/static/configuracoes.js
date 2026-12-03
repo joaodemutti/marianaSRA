@@ -34,8 +34,9 @@
             ajudaSenha.textContent = 'Não configurada: as planilhas saem sem senha e não vão por e-mail. Mínimo de 8 caracteres.';
         }
         document.getElementById('ajuda-chave').textContent = c.chaveApiEmail
-            ? 'Chave da Brevo configurada no Render.'
-            : 'Falta a chave BREVO_API_KEY no Render (credencial do serviço de e-mail; não fica no banco).';
+            ? 'Envio pela ' + c.provedorEmail + ' (chave configurada no Render).'
+                + (c.provedorEmail === 'Resend' ? ' Sem domínio próprio, a Resend só entrega no e-mail da sua conta Resend.' : '')
+            : 'Falta a chave RESEND_API_KEY ou BREVO_API_KEY no Render (credencial do serviço de e-mail; não fica no banco).';
         campos.senha.value = '';
         campos.destino.value = c.emailDestino || '';
         campos.remetente.value = c.emailRemetente || '';
