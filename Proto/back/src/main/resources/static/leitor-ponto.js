@@ -8,8 +8,9 @@
  * Botão "Ler código de barras":
  *   Identifica o aluno só pelo CPF, sem vincular o QR.
  *
- * Encontrado o aluno, preenche o formulário e segue o fluxo normal
- * (tipo de registro e envio), inclusive no modo de voz.
+ * Encontrado o aluno, a API devolve só o nome e um token de ponto (uso único);
+ * a tela mostra o nome e segue o fluxo normal (tipo de registro e envio com
+ * o token), inclusive no modo de voz.
  *
  * O resultado de cada leitura (nome do aluno ou "não encontrado") é falado
  * sempre, com ou sem o modo de acessibilidade.
@@ -209,7 +210,7 @@
         sessao = null;
         modal.close();
         if (typeof window.aplicarAlunoIdentificado === 'function') {
-            window.aplicarAlunoIdentificado(dados.aluno, dados.mensagem);
+            window.aplicarAlunoIdentificado(dados.aluno, dados.mensagem, dados.tokenPonto);
         }
     }
 
@@ -233,6 +234,8 @@
     // --- Eventos ---
 
     if (botaoQr) botaoQr.addEventListener('click', iniciarPeloQr);
+    // Usado pelo assistente de voz (app.js) quando o aluno diz "sim" para ler a carteirinha.
+    window.iniciarLeituraQr = iniciarPeloQr;
     if (botaoBarras) botaoBarras.addEventListener('click', iniciarPeloCodigoDeBarras);
 
     botaoFechar.addEventListener('click', function () {

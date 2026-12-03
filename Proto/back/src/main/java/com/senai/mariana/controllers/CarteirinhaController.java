@@ -2,6 +2,7 @@ package com.senai.mariana.controllers;
 
 import com.senai.mariana.models.Aluno;
 import com.senai.mariana.repositories.AlunoRepository;
+import com.senai.mariana.services.TokenPontoService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,8 +20,10 @@ import java.util.Optional;
  * não for encontrado, a tela lê o código de barras da carteirinha (que traz o
  * CPF) e chama {@code /vincular}.
  *
- * As respostas não devolvem o CPF completo: o código do QR é sequencial e
- * permitiria levantar CPFs de outros alunos.
+ * Estes endpoints são públicos (usados pela tela de ponto), então devolvem o
+ * mínimo: só o nome do aluno e um token de ponto de uso único, exigido para
+ * registrar. Nada de CPF, matrícula ou turma: o código do QR é sequencial e
+ * permitiria levantar dados de outros alunos.
  */
 @RestController
 @RequestMapping("/api/carteirinha")
@@ -30,9 +33,11 @@ public class CarteirinhaController {
     private static final int TAMANHO_MAXIMO_CODIGO = 64;
 
     private final AlunoRepository alunoRepository;
+    private final TokenPontoService tokenPontoService;
 
-    public CarteirinhaController(AlunoRepository alunoRepository) {
+    public CarteirinhaController(AlunoRepository alunoRepository, TokenPontoService tokenPontoService) {
         this.alunoRepository = alunoRepository;
+        this.tokenPontoService = tokenPontoService;
     }
 
     /** Busca o aluno vinculado ao código lido do QR Code. */
@@ -106,14 +111,8 @@ public class CarteirinhaController {
         corpo.put("status", situacao);
         corpo.put("mensagem", mensagem);
         if (aluno != null) {
-            Map<String, Object> dadosAluno = new LinkedHashMap<>();
-            dadosAluno.put("id", aluno.getId());
-            dadosAluno.put("nome", aluno.getNome());
-            dadosAluno.put("matricula", aluno.getMatricula());
-            dadosAluno.put("cpfMascarado", mascararCpf(aluno.getCpf()));
-            dadosAluno.put("turma", aluno.getTurma().getCodigoTurma());
-            dadosAluno.put("curso", aluno.getTurma().getCurso());
-            corpo.put("aluno", dadosAluno);
+            corpo.put("aluno", Map.of("nome", aluno.getNome()));
+            corpo.put("tokenPonto", tokenPontoService.emitir(aluno.getId()));
         }
         return ResponseEntity.status(status).body(corpo);
     }
@@ -135,10 +134,5 @@ public class CarteirinhaController {
         String digitos = valor.replaceAll("\\D", "").replaceFirst("^0+", "");
         if (digitos.isEmpty() || digitos.length() > 11 || digitos.length() < 8) return null;
         return "0".repeat(11 - digitos.length()) + digitos;
-    }
-
-    private static String mascararCpf(String cpf) {
-        if (cpf == null || cpf.length() != 11) return "";
-        return "***." + cpf.substring(3, 6) + "." + cpf.substring(6, 9) + "-**";
     }
 }

@@ -463,6 +463,30 @@ tbody tr:nth-child(even) {
     background: var(--surface-tint);
 }
 
+.identificacao {
+    display: grid;
+    gap: 12px;
+}
+
+.identificacao__titulo {
+    color: var(--senai-blue);
+    font-weight: bold;
+    margin: 0;
+}
+
+.aluno-identificado {
+    background: var(--surface-tint);
+    border-left: 4px solid var(--senai-blue);
+    color: var(--ink);
+    font-size: 1.05rem;
+    margin: 0;
+    padding: 12px 14px;
+}
+
+.aluno-identificado[hidden] {
+    display: none;
+}
+
 .leitura-botoes {
     display: grid;
     gap: 12px;

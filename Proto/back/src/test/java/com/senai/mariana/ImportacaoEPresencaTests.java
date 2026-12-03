@@ -5,6 +5,7 @@ import com.senai.mariana.repositories.AlunoRepository;
 import com.senai.mariana.repositories.RegistroAtrasoRepository;
 import com.senai.mariana.repositories.TurmaRepository;
 import com.senai.mariana.services.ImportacaoPlanilhaService;
+import com.senai.mariana.services.TokenPontoService;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -40,6 +41,9 @@ class ImportacaoEPresencaTests {
 
     @Autowired
     private RegistroAtrasoRepository registroAtrasoRepository;
+
+    @Autowired
+    private TokenPontoService tokenPontoService;
 
     @Test
     void deveImportarPlanilhaXlsxERegistrarFrequenciaComTurma() throws Exception {
@@ -81,18 +85,18 @@ class ImportacaoEPresencaTests {
         assertEquals(1, turmaRepository.count());
         assertEquals(1, alunoRepository.count());
 
-        ResponseEntity<Map<String, Object>> respostaPost = presencaController.registrarFrequencia(Map.of(
-                "nome", "Afonso da Silva Santos",
-                "cpf", "123.456.789-10",
-                "tipo", "Atraso",
-                "data", "2026-11-26",
-                "horario", "20:10"
+        Integer alunoId = alunoRepository.findByCpf("12345678910").orElseThrow().getId();
+        ResponseEntity<Map<String, Object>> respostaPost = presencaController.registrarPonto(Map.of(
+                "token", tokenPontoService.emitir(alunoId),
+                "tipo", "Atraso"
         ));
 
         assertEquals(HttpStatus.OK, respostaPost.getStatusCode());
         assertNotNull(respostaPost.getBody());
-        assertEquals("12", respostaPost.getBody().get("turma"));
-        assertEquals("Análise e Desenvolvimento de Sistemas", respostaPost.getBody().get("curso"));
+        assertEquals("Afonso da Silva Santos", respostaPost.getBody().get("nome"));
+        // Resposta pública não expõe turma, curso, matrícula nem CPF
+        assertNull(respostaPost.getBody().get("turma"));
+        assertNull(respostaPost.getBody().get("matricula"));
         assertEquals(1, registroAtrasoRepository.count());
 
         ResponseEntity<List<Map<String, Object>>> respostaGet = presencaController.listarFrequencias();

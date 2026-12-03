@@ -7,6 +7,7 @@ import com.senai.mariana.repositories.AlunoRepository;
 import com.senai.mariana.repositories.RegistroAtrasoRepository;
 import com.senai.mariana.repositories.TurmaRepository;
 import com.senai.mariana.services.ImportacaoPlanilhaService;
+import com.senai.mariana.services.TokenPontoService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -47,6 +48,9 @@ class ImportacaoIdempotenteTests {
     @Autowired
     private RegistroAtrasoRepository registroAtrasoRepository;
 
+    @Autowired
+    private TokenPontoService tokenPontoService;
+
     private Map<String, Object> importar(String csv) throws Exception {
         return importacao.importar(new MockMultipartFile("file", "alunos.csv", "text/csv",
                 csv.getBytes(StandardCharsets.UTF_8)));
@@ -60,7 +64,8 @@ class ImportacaoIdempotenteTests {
 
         // Dados que não vêm da planilha precisam sobreviver à reimportação.
         carteirinhaController.vincular(Map.of("codigo", "90000000002100822270", "cpf", "52998224725"));
-        presencaController.registrarFrequencia(Map.of("matricula", "26100001", "tipo", "Atraso"));
+        Integer anaId = alunoRepository.findByMatricula("26100001").orElseThrow().getId();
+        presencaController.registrarPonto(Map.of("token", tokenPontoService.emitir(anaId), "tipo", "Atraso"));
         List<String> antes = retrato();
 
         for (int i = 0; i < 2; i++) {

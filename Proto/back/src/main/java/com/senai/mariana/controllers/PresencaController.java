@@ -4,14 +4,15 @@ import com.senai.mariana.models.Aluno;
 import com.senai.mariana.models.RegistroAtraso;
 import com.senai.mariana.repositories.AlunoRepository;
 import com.senai.mariana.repositories.RegistroAtrasoRepository;
+import com.senai.mariana.services.TokenPontoService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDate;
-import java.time.LocalTime;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.*;
 
 @RestController
@@ -20,18 +21,26 @@ import java.util.*;
 public class PresencaController {
 
     private static final DateTimeFormatter FORMATO_HORA = DateTimeFormatter.ofPattern("HH:mm");
+    /** Horário da escola, independente do fuso do servidor (o Render roda em UTC). */
+    static final ZoneId FUSO_ESCOLA = ZoneId.of("America/Sao_Paulo");
 
     private final AlunoRepository alunoRepository;
     private final RegistroAtrasoRepository registroAtrasoRepository;
+    private final TokenPontoService tokenPontoService;
+    private final Clock clock;
 
     public PresencaController(
             AlunoRepository alunoRepository,
-            RegistroAtrasoRepository registroAtrasoRepository
+            RegistroAtrasoRepository registroAtrasoRepository,
+            TokenPontoService tokenPontoService
     ) {
         this.alunoRepository = alunoRepository;
         this.registroAtrasoRepository = registroAtrasoRepository;
+        this.tokenPontoService = tokenPontoService;
+        this.clock = Clock.system(FUSO_ESCOLA);
     }
 
+    /** Lista os registros (usada pelo relatório). */
     @GetMapping("/registrar")
     public ResponseEntity<List<Map<String, Object>>> listarFrequencias() {
         List<Map<String, Object>> registros = registroAtrasoRepository.findAllWithAlunoAndTurma().stream()
@@ -40,85 +49,39 @@ public class PresencaController {
         return ResponseEntity.ok(registros);
     }
 
-    @PostMapping("/registrar")
-    public ResponseEntity<Map<String, Object>> registrarFrequencia(@RequestBody Map<String, String> dados) {
-        if (dados == null) {
-            return responderErro(HttpStatus.BAD_REQUEST, "Dados de registro inválidos.");
+    /**
+     * Registra o ponto do aluno identificado pela carteirinha. Exige o token de
+     * ponto devolvido na identificação (uso único, válido por poucos minutos).
+     * Data e horário são os do servidor, no fuso da escola.
+     */
+    @PostMapping("/ponto")
+    public ResponseEntity<Map<String, Object>> registrarPonto(@RequestBody(required = false) Map<String, String> dados) {
+        String token = dados == null ? null : dados.get("token");
+        Optional<Aluno> aluno = tokenPontoService.consumir(token).flatMap(alunoRepository::findById);
+        if (aluno.isEmpty()) {
+            return responderErro(HttpStatus.UNAUTHORIZED,
+                    "Identificação expirada ou inválida. Leia a carteirinha novamente.");
         }
 
-        String nome = limpar(dados.get("nome"));
-        String matricula = limpar(dados.getOrDefault("matricula", dados.get("ra")));
-        String cpfDigits = limpar(dados.get("cpf")).replaceAll("\\D", "");
-
-        AlunoResolucao resolucao = localizarAluno(cpfDigits, matricula, nome);
-        if (resolucao.erro() != null) {
-            return responderErro(resolucao.status(), resolucao.erro());
-        }
-
-        Aluno aluno = resolucao.aluno();
+        LocalDateTime agora = LocalDateTime.now(clock);
         RegistroAtraso registro = new RegistroAtraso();
-        registro.setAluno(aluno);
+        registro.setAluno(aluno.get());
         registro.setTipo(normalizarTipo(dados.get("tipo")));
-        registro.setDataRegistro(parsearData(dados.get("data")));
-        registro.setHorarioRegistro(parsearHorario(dados.get("horario")));
-        registro.setOrigemRegistro(normalizarOrigem(dados.getOrDefault("origemRegistro", dados.get("origem"))));
-
+        registro.setDataRegistro(agora.toLocalDate());
+        registro.setHorarioRegistro(agora.toLocalTime().withSecond(0).withNano(0));
+        registro.setOrigemRegistro(normalizarOrigem(dados.get("origemRegistro")));
         RegistroAtraso salvo = registroAtrasoRepository.save(registro);
 
-        Map<String, Object> resposta = mapearRegistro(salvo);
+        // Resposta pública: só o necessário para confirmar na tela.
+        Map<String, Object> resposta = new LinkedHashMap<>();
         resposta.put("status", "sucesso");
-        resposta.put("mensagemVoz", "Presença registrada com sucesso para " + aluno.getNome());
+        resposta.put("nome", aluno.get().getNome());
+        resposta.put("tipo", salvo.getTipo());
+        resposta.put("data", salvo.getDataRegistro().toString());
+        resposta.put("horario", salvo.getHorarioRegistro().format(FORMATO_HORA));
+        resposta.put("mensagemVoz", salvo.getTipo() + " registrado para " + aluno.get().getNome()
+                + " às " + salvo.getHorarioRegistro().format(FORMATO_HORA) + ".");
         return ResponseEntity.ok(resposta);
-    }
-
-    private AlunoResolucao localizarAluno(String cpfDigits, String matricula, String nome) {
-        if (!cpfDigits.isEmpty()) {
-            if (cpfDigits.length() != 11) {
-                return new AlunoResolucao(null, HttpStatus.BAD_REQUEST, "CPF inválido. Informe os 11 dígitos.");
-            }
-            return alunoRepository.findByCpf(cpfDigits)
-                    .map(a -> new AlunoResolucao(a, null, null))
-                    .orElseGet(() -> new AlunoResolucao(
-                            null,
-                            HttpStatus.NOT_FOUND,
-                            "Aluno não encontrado no sistema. Verifique o CPF ou importe a planilha de alunos."
-                    ));
-        }
-
-        if (!matricula.isEmpty()) {
-            return alunoRepository.findByMatricula(matricula)
-                    .map(a -> new AlunoResolucao(a, null, null))
-                    .orElseGet(() -> new AlunoResolucao(
-                            null,
-                            HttpStatus.NOT_FOUND,
-                            "Aluno não encontrado para a matrícula informada."
-                    ));
-        }
-
-        if (!nome.isEmpty()) {
-            List<Aluno> encontrados = alunoRepository.findByNomeIgnoreCase(nome);
-            if (encontrados.size() == 1) {
-                return new AlunoResolucao(encontrados.get(0), null, null);
-            }
-            if (encontrados.size() > 1) {
-                return new AlunoResolucao(
-                        null,
-                        HttpStatus.BAD_REQUEST,
-                        "Mais de um aluno encontrado com este nome. Por favor, informe o CPF ou a matrícula."
-                );
-            }
-            return new AlunoResolucao(
-                    null,
-                    HttpStatus.NOT_FOUND,
-                    "Aluno não encontrado no sistema. Verifique o nome ou importe a planilha de alunos."
-            );
-        }
-
-        return new AlunoResolucao(
-                null,
-                HttpStatus.BAD_REQUEST,
-                "Informe CPF, matrícula ou nome do aluno para registrar."
-        );
     }
 
     private Map<String, Object> mapearRegistro(RegistroAtraso registro) {
@@ -160,34 +123,5 @@ public class PresencaController {
             return "Voz";
         }
         return "Manual";
-    }
-
-    private LocalDate parsearData(String data) {
-        if (data != null && !data.isBlank()) {
-            try {
-                return LocalDate.parse(data.trim());
-            } catch (DateTimeParseException ignored) {
-                // Usa data atual se o formato não for ISO
-            }
-        }
-        return LocalDate.now();
-    }
-
-    private LocalTime parsearHorario(String horario) {
-        if (horario != null && !horario.isBlank()) {
-            try {
-                return LocalTime.parse(horario.trim());
-            } catch (DateTimeParseException ignored) {
-                // Usa horário atual se o formato não for válido
-            }
-        }
-        return LocalTime.now();
-    }
-
-    private String limpar(String valor) {
-        return valor == null ? "" : valor.trim();
-    }
-
-    private record AlunoResolucao(Aluno aluno, HttpStatus status, String erro) {
     }
 }

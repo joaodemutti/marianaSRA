@@ -60,13 +60,10 @@ class CarteirinhaTests {
         ResponseEntity<Map<String, Object>> busca = carteirinhaController.buscar(" " + CODIGO_QR + " ");
         assertEquals(HttpStatus.OK, busca.getStatusCode());
         assertEquals("encontrado", busca.getBody().get("status"));
-        Map<?, ?> aluno = (Map<?, ?>) busca.getBody().get("aluno");
-        assertEquals("Ana Souza", aluno.get("nome"));
-        assertEquals("26100001", aluno.get("matricula"));
-        assertEquals("3A", aluno.get("turma"));
-        // CPF nunca sai completo
-        assertEquals("***.982.247-**", aluno.get("cpfMascarado"));
-        assertFalse(busca.getBody().toString().contains("52998224725"));
+        // Resposta pública: só o nome do aluno e o token de ponto
+        assertEquals(Map.of("nome", "Ana Souza"), busca.getBody().get("aluno"));
+        assertNotNull(busca.getBody().get("tokenPonto"));
+        assertEquals(java.util.Set.of("status", "mensagem", "aluno", "tokenPonto"), busca.getBody().keySet());
     }
 
     @Test

@@ -1,20 +1,20 @@
-const STORAGE_KEY = "registrosAtrasos";
-// Endpoint configurado apontando para o backend Spring Boot ou Serverless na Vercel
-// (isLocal/isSpringPort ficam dentro da função para não colidir com as mesmas
-// constantes declaradas em config.js, o que impedia este arquivo de rodar.)
-const API_URL = window.APP_CONFIG?.API_URL?.trim() || (() => {
-    const isLocal = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-    const isSpringPort = window.location.port === "8080";
-    return (isLocal && isSpringPort)
-        ? "http://localhost:8080/api/frequencia/registrar"
-        : "/api/frequencia/registrar";
-})();
+// Tela de bater o ponto.
+// O aluno se identifica pela carteirinha (leitor-ponto.js), escolhe o tipo de
+// registro e envia. O envio usa o token de ponto devolvido na identificação
+// (uso único, válido por poucos minutos); não há mais nome/CPF digitados.
+
+const API_BASE = window.APP_CONFIG?.API_BASE_URL?.trim() || "/api";
+const API_PONTO = `${API_BASE}/frequencia/ponto`;
+// O token vale 5 minutos no servidor; a tela descarta a identificação um pouco antes.
+const VALIDADE_IDENTIFICACAO_MS = 4.5 * 60 * 1000;
 
 const form = document.querySelector("#formulario-registro");
-const cpfInput = document.querySelector("#cpf");
-const nomeInput = document.querySelector("#nome");
 const tipoInput = document.querySelector("#tipo-registro");
 const feedbackRegistro = document.querySelector("#feedback-registro");
+const btnEnviar = document.querySelector("#btn-enviar");
+const btnLerQr = document.querySelector("#btn-ler-qrcode");
+const caixaAluno = document.querySelector("#aluno-identificado");
+const nomeAluno = document.querySelector("#aluno-nome");
 
 // === VARIÁVEIS DE ACESSIBILIDADE E SÍNTESE DE VOZ (TTS) ===
 let modoVozAtivado = false;
@@ -134,7 +134,7 @@ function falarSempre(texto) {
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
 let escutando = false;
-let etapaConversa = "IDLE"; // IDLE, NOME, CPF, CONFIRMAR_AUTOCOMPLETE_CPF, TIPO, CONFIRMACAO
+let etapaConversa = "IDLE"; // IDLE, IDENTIFICACAO, TIPO, CONFIRMACAO, ENVIANDO
 let tentativasSilencio = 0;
 let respostaRecebidaNesteTurno = false;
 let ultimaTranscricaoCapturada = "";
@@ -199,7 +199,6 @@ function ouvirEtapaAtual() {
 
             if (interimTranscript) {
                 ultimaTranscricaoCapturada = interimTranscript.trim();
-                mostrarDigitacaoEmTempoReal(interimTranscript);
             }
 
             if (finalTranscript.trim()) {
@@ -221,11 +220,11 @@ function ouvirEtapaAtual() {
                 falarComCallback("O acesso ao microfone foi bloqueado. Por favor, permita o microfone nas configurações do navegador.");
                 etapaConversa = "IDLE";
             } else if (event.error === 'network') {
-                const msgBloqueio = "Não foi possível conectar ao serviço de voz neste navegador. Recomendamos mudar de navegador para o Microsoft Edge, ou preencher pelo teclado com a tecla TAB.";
+                const msgBloqueio = "Não foi possível conectar ao serviço de voz neste navegador. Recomendamos mudar de navegador para o Microsoft Edge, ou usar o teclado com a tecla TAB.";
                 console.warn("⚠️ Falha de conexão na API de voz do navegador atual:", event.error);
-                exibirFeedback("Recomendamos mudar para o navegador Microsoft Edge ou preencher pelo teclado com a tecla TAB.", "erro-rede");
+                exibirFeedback("Recomendamos mudar para o navegador Microsoft Edge ou usar o teclado com a tecla TAB.", "erro-rede");
                 falarComCallback(msgBloqueio, () => {
-                    if (nomeInput) nomeInput.focus();
+                    if (btnLerQr) btnLerQr.focus();
                 });
                 etapaConversa = "IDLE";
             } else if (event.error !== 'aborted') {
@@ -276,18 +275,8 @@ function repetirPerguntaAtual() {
     }
 
     switch (etapaConversa) {
-        case "NOME":
-            falarComCallback("Não consegui ouvir. Por favor, fale o seu nome completo após o sinal sonoro.", () => {
-                ouvirEtapaAtual();
-            });
-            break;
-        case "CONFIRMAR_AUTOCOMPLETE_CPF":
-            falarComCallback("Deseja usar este CPF encontrado no sistema? Diga Sim ou Não após o sinal sonoro.", () => {
-                ouvirEtapaAtual();
-            });
-            break;
-        case "CPF":
-            falarComCallback("Não consegui ouvir. Por favor, fale os 11 números do seu CPF após o sinal sonoro.", () => {
+        case "IDENTIFICACAO":
+            falarComCallback("Não consegui ouvir. Diga Sim para abrir a câmera e ler a carteirinha, após o sinal sonoro.", () => {
                 ouvirEtapaAtual();
             });
             break;
@@ -306,62 +295,33 @@ function repetirPerguntaAtual() {
     }
 }
 
-// Mostra o que está sendo falado diretamente no campo enquanto a pessoa fala (feedback imediato)
-function mostrarDigitacaoEmTempoReal(textoInterim) {
-    if (!textoInterim) return;
-
-    if (etapaConversa === "NOME" && nomeInput) {
-        nomeInput.value = textoInterim;
-    } else if (etapaConversa === "CPF" && cpfInput) {
-        const digitos = extrairDigitosCpf(textoInterim);
-        cpfInput.value = digitos ? formatarCpf(digitos) : textoInterim;
-    }
-}
-
-// Altera o placeholder e feedback visual para sinalizar que o microfone está escutando
+// Feedback visual de que o microfone está escutando a confirmação
 function atualizarIndicadorVisual(ativo) {
-    if (etapaConversa === "NOME" && nomeInput) {
-        if (ativo) {
-            nomeInput.placeholder = "🎤 Ouvindo seu nome... Pode falar";
-            nomeInput.focus();
-        } else {
-            nomeInput.placeholder = "Digite o seu nome completo";
-        }
-    } else if (etapaConversa === "CPF" && cpfInput) {
-        if (ativo) {
-            cpfInput.placeholder = "🎤 Ouvindo seu CPF... Pode falar";
-            cpfInput.focus();
-        } else {
-            cpfInput.placeholder = "Digite seu CPF";
-        }
-    } else if (etapaConversa === "CONFIRMACAO") {
-        if (ativo && feedbackRegistro) {
-            feedbackRegistro.textContent = "🎤 Ouvindo: Diga 'Sim' para enviar ou 'Não' para recomeçar...";
-            feedbackRegistro.className = "feedback feedback--sucesso";
-            feedbackRegistro.hidden = false;
-        }
+    if (etapaConversa === "CONFIRMACAO" && ativo && feedbackRegistro) {
+        feedbackRegistro.textContent = "🎤 Ouvindo: Diga 'Sim' para enviar ou 'Não' para recomeçar...";
+        feedbackRegistro.className = "feedback feedback--sucesso";
+        feedbackRegistro.hidden = false;
     }
 }
 
-// Inicia o fluxo conversacional interativo
+// Inicia o fluxo conversacional: identificação pela carteirinha, tipo e confirmação
 function iniciarAssistenteDeVoz() {
-    etapaConversa = "NOME";
+    pararEscuta();
     tentativasSilencio = 0;
-
+    limparIdentificacao();
     if (form) form.reset();
     if (feedbackRegistro) feedbackRegistro.hidden = true;
 
     if (!SpeechRecognition) {
-        falarComCallback("Modo de acessibilidade ativado. Atenção: este navegador não suporta reconhecimento de fala por microfone. Utilize a tecla TAB para preencher os campos pelo teclado.");
-        setTimeout(() => { if (nomeInput) nomeInput.focus(); }, 3000);
+        etapaConversa = "IDLE";
+        falarComCallback("Modo de acessibilidade ativado. Este navegador não reconhece fala pelo microfone. Use a tecla TAB até o botão Ler QR Code e pressione Enter para ler a carteirinha.", () => {
+            if (btnLerQr) btnLerQr.focus();
+        });
         return;
     }
 
-    falarComCallback("Acessibilidade ativada! Fale o seu nome completo após o sinal sonoro.", () => {
-        if (nomeInput) {
-            nomeInput.value = "";
-            nomeInput.focus();
-        }
+    etapaConversa = "IDENTIFICACAO";
+    falarComCallback("Acessibilidade ativada! Para se identificar, diga Sim após o sinal sonoro para abrir a câmera, e aproxime o QR Code da carteirinha.", () => {
         ouvirEtapaAtual();
     });
 }
@@ -409,6 +369,11 @@ function verificarNegacao(texto) {
     });
 }
 
+function pedeLeituraDaCarteirinha(texto) {
+    const t = texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return verificarAfirmacao(texto) || /carteirinha|camera|qr|ler|abrir/.test(t);
+}
+
 // Processador do diálogo por voz
 function processarRespostaPorVoz(textoOriginal) {
     if (!textoOriginal) {
@@ -419,100 +384,18 @@ function processarRespostaPorVoz(textoOriginal) {
     const texto = textoOriginal.toLowerCase().trim();
 
     switch (etapaConversa) {
-        case "NOME": {
-            // Limpa saudações ou frases comuns ("meu nome é...", "eu sou o...")
-            let nomeTratado = textoOriginal.trim()
-                .replace(/^(meu nome é|o meu nome é|eu me chamo|me chamo|eu sou a|eu sou o|sou a|sou o)\s+/i, "")
-                .replace(/[.,;!?]+$/g, "")
-                .trim();
-
-            // Capitaliza cada palavra
-            nomeTratado = nomeTratado.replace(/(?:^|\s)\S/g, c => c.toUpperCase());
-
-            if (nomeTratado.length < 2) {
-                falarComCallback("Não consegui identificar o seu nome. Por favor, fale novamente após o sinal sonoro.", () => {
-                    ouvirEtapaAtual();
-                });
-                return;
-            }
-
-            nomeInput.value = nomeTratado;
-            nomeInput.focus();
-
-            // Verifica se o aluno já existe no histórico para facilitar
-            const alunoConhecido = getRegistros().find(r => r.nome && r.nome.toLowerCase() === nomeTratado.toLowerCase());
-            if (alunoConhecido && alunoConhecido.cpf) {
-                cpfInput.value = alunoConhecido.cpf;
-                etapaConversa = "CONFIRMAR_AUTOCOMPLETE_CPF";
-                const cpfFalado = alunoConhecido.cpf.replace(/\D/g, "").split("").join(" ");
-                falarComCallback(`Nome registrado: ${nomeTratado}. Encontrei o seu CPF: ${cpfFalado}. Deseja usar este CPF? Diga Sim ou Não após o sinal sonoro.`, () => {
-                    ouvirEtapaAtual();
-                });
-                return;
-            }
-
-            etapaConversa = "CPF";
-            falarComCallback(`Nome registrado: ${nomeTratado}. Agora, fale os 11 números do seu CPF após o sinal sonoro.`, () => {
-                if (cpfInput) {
-                    cpfInput.value = "";
-                    cpfInput.focus();
-                }
-                ouvirEtapaAtual();
-            });
-            break;
-        }
-
-        case "CONFIRMAR_AUTOCOMPLETE_CPF": {
-            if (verificarAfirmacao(texto)) {
-                etapaConversa = "TIPO";
-                falarComCallback("CPF confirmado! Qual o tipo de registro? Diga Atraso ou Saída Adiantada após o sinal sonoro.", () => {
-                    if (tipoInput) tipoInput.focus();
-                    ouvirEtapaAtual();
-                });
+        case "IDENTIFICACAO": {
+            if (pedeLeituraDaCarteirinha(texto)) {
+                etapaConversa = "IDLE";
+                if (typeof window.iniciarLeituraQr === "function") window.iniciarLeituraQr();
             } else if (verificarNegacao(texto)) {
-                cpfInput.value = "";
-                etapaConversa = "CPF";
-                falarComCallback("Entendido. Por favor, fale os 11 números do seu CPF após o sinal sonoro.", () => {
-                    if (cpfInput) cpfInput.focus();
-                    ouvirEtapaAtual();
-                });
+                etapaConversa = "IDLE";
+                falarComCallback("Tudo bem. Pressione a Barra de Espaço quando quiser registrar.");
             } else {
-                falarComCallback("Deseja usar o CPF encontrado? Diga Sim ou Não após o sinal sonoro.", () => {
+                falarComCallback("Não entendi. Diga Sim para abrir a câmera e ler a carteirinha, após o sinal sonoro.", () => {
                     ouvirEtapaAtual();
                 });
             }
-            break;
-        }
-
-        case "CPF": {
-            const digitos = extrairDigitosCpf(textoOriginal);
-
-            if (digitos.length !== 11) {
-                falarComCallback(`Entendi ${digitos.length} números. O CPF precisa de 11 dígitos. Fale novamente o seu CPF após o sinal sonoro.`, () => {
-                    if (cpfInput) cpfInput.value = "";
-                    ouvirEtapaAtual();
-                });
-                return;
-            }
-
-            if (!validarCpf(digitos)) {
-                falarComCallback("O CPF não é válido pelo cálculo de verificação. Fale novamente os números do seu CPF após o sinal sonoro.", () => {
-                    if (cpfInput) cpfInput.value = "";
-                    ouvirEtapaAtual();
-                });
-                return;
-            }
-
-            cpfInput.value = formatarCpf(digitos);
-            cpfInput.setCustomValidity("");
-            if (feedbackRegistro) feedbackRegistro.hidden = true;
-
-            const cpfFalado = digitos.split("").join(" ");
-            etapaConversa = "TIPO";
-            falarComCallback(`CPF validado: ${cpfFalado}. Qual é o tipo de registro? Diga Atraso ou Saída Adiantada após o sinal sonoro.`, () => {
-                if (tipoInput) tipoInput.focus();
-                ouvirEtapaAtual();
-            });
             break;
         }
 
@@ -529,10 +412,8 @@ function processarRespostaPorVoz(textoOriginal) {
             tipoInput.focus();
 
             etapaConversa = "CONFIRMACAO";
-            const identificacao = alunoIdentificado
-                ? `matrícula ${alunoIdentificado.matricula.split("").join(" ")}`
-                : `CPF ${cpfInput.value.replace(/\D/g, "").split("").join(" ")}`;
-            falarComCallback(`Resumo: Aluno ${nomeInput.value}, ${identificacao}, Registro de ${tipoDetectado}. Posso confirmar o envio? Diga Sim para enviar ou Não para recomeçar, após o sinal sonoro.`, () => {
+            const nome = identificacao ? identificacao.nome : "";
+            falarComCallback(`Resumo: ${nome}, registro de ${tipoDetectado}. Posso confirmar o envio? Diga Sim para enviar ou Não para recomeçar, após o sinal sonoro.`, () => {
                 ouvirEtapaAtual();
             });
             break;
@@ -540,12 +421,12 @@ function processarRespostaPorVoz(textoOriginal) {
 
         case "CONFIRMACAO": {
             if (verificarAfirmacao(texto)) {
-                submeterFormularioPorVoz();
+                enviarRegistro("Voz");
             } else if (verificarNegacao(texto)) {
+                limparIdentificacao();
                 if (form) form.reset();
-                etapaConversa = "NOME";
-                falarComCallback("Registro cancelado. Vamos começar de novo. Fale o seu nome completo após o sinal sonoro.", () => {
-                    if (nomeInput) nomeInput.focus();
+                etapaConversa = "IDENTIFICACAO";
+                falarComCallback("Registro cancelado. Para começar de novo, diga Sim após o sinal sonoro para ler a carteirinha.", () => {
                     ouvirEtapaAtual();
                 });
             } else {
@@ -561,35 +442,6 @@ function processarRespostaPorVoz(textoOriginal) {
     }
 }
 
-// Extrai números falados em dígitos ou palavras por extenso em português
-function extrairDigitosCpf(texto) {
-    if (!texto) return "";
-
-    const mapaPalavras = {
-        "zero": "0",
-        "um": "1", "uma": "1", "primeiro": "1",
-        "dois": "2", "duas": "2", "segundo": "2",
-        "três": "3", "tres": "3", "terceiro": "3",
-        "quatro": "4", "quarto": "4",
-        "cinco": "5", "quinto": "5",
-        "seis": "6", "meia": "6", "sexto": "6",
-        "sete": "7", "sétimo": "7", "setimo": "7",
-        "oito": "8", "oitavo": "8",
-        "nove": "9", "nono": "9"
-    };
-
-    let normalizado = texto.toLowerCase()
-        .replace(/[-.,/]/g, " ")
-        .replace(/\s+/g, " ");
-
-    for (const [palavra, digito] of Object.entries(mapaPalavras)) {
-        const regex = new RegExp(`\\b${palavra}\\b`, "gi");
-        normalizado = normalizado.replace(regex, digito);
-    }
-
-    return normalizado.replace(/\D/g, "");
-}
-
 function identificarTipo(texto) {
     const t = texto.toLowerCase();
     if (t.includes("adiantad") || t.includes("saída") || t.includes("saida") || t.includes("sair mais cedo") || t.includes("cedo")) {
@@ -601,100 +453,9 @@ function identificarTipo(texto) {
     return null;
 }
 
-// Submissão disparada por voz
-async function submeterFormularioPorVoz() {
-    etapaConversa = "ENVIANDO";
-    falarComCallback("Enviando o seu registro, aguarde um momento...");
-
-    const registro = montarRegistro(new Date());
-
-    try {
-        const resultado = await salvarRegistro(registro);
-        if (form) form.reset();
-        etapaConversa = "IDLE";
-
-        if (!API_URL) {
-            falarComCallback(`${registro.tipo} registrado com sucesso para ${registro.nome}! Para realizar um novo registro, pressione a Barra de Espaço.`);
-        }
-    } catch (error) {
-        etapaConversa = "IDLE";
-        falarComCallback("Ocorreu uma falha ao enviar para o servidor, mas seu registro foi salvo localmente. Para realizar um novo registro, pressione a Barra de Espaço.");
-    }
-}
-
-// === LÓGICA DO BANCO DE DADOS LOCAL E API ===
-function getRegistros() {
-    try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-    } catch (error) {
-        return [];
-    }
-}
-
-function formatarCpf(value) {
-    const digits = value.replace(/\D/g, "").slice(0, 11);
-    return digits
-        .replace(/(\d{3})(\d)/, "$1.$2")
-        .replace(/(\d{3})(\d)/, "$1.$2")
-        .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
-}
-
-function dataLocal(date) {
-    const ano = date.getFullYear();
-    const mes = String(date.getMonth() + 1).padStart(2, "0");
-    const dia = String(date.getDate()).padStart(2, "0");
-    return `${ano}-${mes}-${dia}`;
-}
-
-async function salvarRegistro(registro) {
-    if (API_URL) {
-        try {
-            const resposta = await fetch(API_URL, {
-                body: JSON.stringify(registro),
-                headers: { "Content-Type": "application/json" },
-                method: "POST"
-            });
-
-            if (!resposta.ok) {
-                const erro = new Error("A API recusou o registro.");
-                erro.tipo = "api";
-                throw erro;
-            }
-
-            const dados = await resposta.json();
-            if (dados && dados.mensagemVoz) {
-                falarComCallback(dados.mensagemVoz + ". Registro finalizado com sucesso! Para fazer um novo registro a qualquer momento, pressione a Barra de Espaço.");
-            }
-
-            localStorage.setItem(STORAGE_KEY, JSON.stringify([...getRegistros(), registro]));
-            return "sucesso";
-        } catch (error) {
-            if (error.tipo === "api") throw error;
-            localStorage.setItem(STORAGE_KEY, JSON.stringify([...getRegistros(), registro]));
-            return "cache";
-        }
-    } else {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify([...getRegistros(), registro]));
-        return "salvo";
-    }
-}
-
-function validarCpf(cpf) {
-    const digitos = cpf.replace(/\D/g, "");
-    if (digitos.length !== 11) return false;
-
-    // Rejeita padrões com todos os dígitos iguais (ex: 111.111.111-11)
-    if (/^(\d)\1{10}$/.test(digitos)) return false;
-
-    const calcularDigito = (base, pesoInicial) => {
-        const soma = [...base].reduce((total, digito, indice) => total + Number(digito) * (pesoInicial - indice), 0);
-        const resto = (soma * 10) % 11;
-        return resto === 10 ? 0 : resto;
-    };
-
-    return calcularDigito(digitos.slice(0, 9), 10) === Number(digitos[9])
-        && calcularDigito(digitos.slice(0, 10), 11) === Number(digitos[10]);
-}
+// === IDENTIFICAÇÃO PELA CARTEIRINHA (chamado por leitor-ponto.js) ===
+let identificacao = null; // { nome, token }
+let timerIdentificacao = null;
 
 function mostrarFeedback(mensagem, tipo) {
     feedbackRegistro.textContent = mensagem;
@@ -707,28 +468,12 @@ function exibirFeedback(mensagem, tipo) {
     falar(mensagem);
 }
 
-// Dados enviados à API. Quando o aluno foi identificado pela carteirinha, vai a
-// matrícula (a API não devolve o CPF completo nessa busca).
-function montarRegistro(agora) {
-    const registro = {
-        nome: nomeInput.value.trim(),
-        cpf: alunoIdentificado ? "" : cpfInput.value.trim(),
-        tipo: tipoInput.value,
-        data: dataLocal(agora),
-        horario: agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-    };
-    if (alunoIdentificado) registro.matricula = alunoIdentificado.matricula;
-    return registro;
-}
-
-// === ALUNO IDENTIFICADO PELA CARTEIRINHA (chamado por leitor-ponto.js) ===
-let alunoIdentificado = null;
-
-function limparAlunoIdentificado() {
-    if (!alunoIdentificado) return;
-    alunoIdentificado = null;
-    cpfInput.readOnly = false;
-    cpfInput.value = "";
+function limparIdentificacao() {
+    identificacao = null;
+    clearTimeout(timerIdentificacao);
+    if (caixaAluno) caixaAluno.hidden = true;
+    if (nomeAluno) nomeAluno.textContent = "";
+    if (btnEnviar) btnEnviar.disabled = true;
 }
 
 // Interrompe fala e escuta do assistente enquanto a câmera está aberta.
@@ -738,14 +483,21 @@ function pausarAssistenteDeVoz() {
     if (etapaConversa !== "ENVIANDO") etapaConversa = "IDLE";
 }
 
-// Preenche o formulário e segue o fluxo normal: falta escolher o tipo e enviar.
-function aplicarAlunoIdentificado(aluno, mensagem) {
-    alunoIdentificado = aluno;
-    nomeInput.value = aluno.nome;
-    cpfInput.value = aluno.cpfMascarado || "";
-    cpfInput.readOnly = true;
-    cpfInput.setCustomValidity("");
+// Aluno identificado: mostra o nome, libera o envio e segue o fluxo
+// (tipo de registro e envio). O resultado é falado sempre.
+function aplicarAlunoIdentificado(aluno, mensagem, token) {
+    limparIdentificacao();
+    identificacao = { nome: aluno.nome, token };
+    nomeAluno.textContent = aluno.nome;
+    caixaAluno.hidden = false;
+    btnEnviar.disabled = false;
     mostrarFeedback(mensagem, "sucesso");
+
+    timerIdentificacao = setTimeout(() => {
+        if (etapaConversa === "ENVIANDO") return;
+        limparIdentificacao();
+        exibirFeedback("A identificação expirou. Leia a carteirinha novamente.", "erro-validacao");
+    }, VALIDADE_IDENTIFICACAO_MS);
 
     if (modoVozAtivado && SpeechRecognition) {
         etapaConversa = "TIPO";
@@ -755,80 +507,57 @@ function aplicarAlunoIdentificado(aluno, mensagem) {
         });
     } else {
         if (tipoInput) tipoInput.focus();
-        // O resultado da leitura é falado sempre, mesmo sem o modo de voz.
         falarSempre(modoVozAtivado ? `${mensagem} Selecione o tipo de registro e envie.` : mensagem);
     }
 }
 
-// === LÓGICA DO FORMULÁRIO (DIGITAÇÃO MANUAL E TECLADO) ===
-function autocompletarAluno(campoOrigem) {
-    const registros = getRegistros();
+// Envia o registro com o token da identificação.
+async function enviarRegistro(origemRegistro) {
+    if (!identificacao) {
+        exibirFeedback("Leia a carteirinha antes de enviar o registro.", "erro-validacao");
+        return;
+    }
 
-    if (campoOrigem === 'cpf') {
-        const cpfAtual = cpfInput.value;
-        const alunoConhecido = registros.find(r => r.cpf === cpfAtual);
-        if (alunoConhecido && !nomeInput.value) {
-            nomeInput.value = alunoConhecido.nome;
-            falar("Nome autocompletado com: " + alunoConhecido.nome);
+    const token = identificacao.token;
+    const emModoVoz = origemRegistro === "Voz";
+    if (emModoVoz) {
+        etapaConversa = "ENVIANDO";
+        falarComCallback("Enviando o seu registro, aguarde um momento...");
+    }
+    btnEnviar.disabled = true;
+
+    try {
+        const resposta = await fetch(API_PONTO, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token, tipo: tipoInput.value, origemRegistro })
+        });
+        const dados = await resposta.json().catch(() => ({}));
+
+        // Com resposta do servidor o token já foi usado (ou é inválido): descarta.
+        limparIdentificacao();
+        if (form) form.reset();
+        etapaConversa = "IDLE";
+
+        if (resposta.ok) {
+            mostrarFeedback(`${dados.tipo} registrado para ${dados.nome} às ${dados.horario}.`, "sucesso");
+            if (modoVozAtivado) {
+                falarComCallback(`${dados.mensagemVoz} Para um novo registro, pressione a Barra de Espaço.`);
+            }
+        } else {
+            exibirFeedback(dados.mensagemVoz || "O registro foi recusado. Leia a carteirinha novamente.", "erro-validacao");
         }
-    } else if (campoOrigem === 'nome') {
-        const nomeAtual = nomeInput.value.trim().toLowerCase();
-        const alunoConhecido = [...registros].reverse().find(r => r.nome && r.nome.toLowerCase() === nomeAtual);
-        if (alunoConhecido && alunoConhecido.cpf && !cpfInput.value) {
-            cpfInput.value = alunoConhecido.cpf;
-            falar("CPF autocompletado.");
-        }
+    } catch (error) {
+        // Sem resposta: mantém a identificação para tentar de novo.
+        btnEnviar.disabled = !identificacao;
+        if (emModoVoz) etapaConversa = "IDLE";
+        exibirFeedback("Não foi possível registrar. Verifique a conexão e tente novamente.", "erro-rede");
     }
 }
 
-nomeInput.addEventListener("blur", () => autocompletarAluno('nome'));
-nomeInput.addEventListener("input", limparAlunoIdentificado);
-form.addEventListener("reset", () => {
-    limparAlunoIdentificado();
-    if (feedbackRegistro) feedbackRegistro.hidden = true;
-});
-
-cpfInput.addEventListener("input", (event) => {
-    event.target.setCustomValidity("");
-    if (feedbackRegistro) feedbackRegistro.hidden = true;
-    event.target.value = formatarCpf(event.target.value);
-
-    if (event.target.value.length === 14) {
-        autocompletarAluno('cpf');
-    }
-});
-
-form.addEventListener("submit", async (event) => {
+form.addEventListener("submit", (event) => {
     event.preventDefault();
-
-    const cpf = cpfInput.value.trim();
-    const cpfDigits = cpf.replace(/\D/g, "");
-    const tipo = tipoInput.value;
-
-    if (!alunoIdentificado && !validarCpf(cpfDigits)) {
-        cpfInput.setCustomValidity("Digite um CPF válido.");
-        cpfInput.reportValidity();
-        exibirFeedback("Verifique o CPF informado e tente novamente.", "erro-validacao");
-        return;
-    }
-    cpfInput.setCustomValidity("");
-
-    const registro = montarRegistro(new Date());
-
-    try {
-        const resultado = await salvarRegistro(registro);
-        form.reset();
-
-        if (!API_URL) {
-            exibirFeedback(resultado === "cache"
-                ? "Sem conexão com a API. O registro foi salvo localmente."
-                : `${tipo} registrado com sucesso.`, resultado === "cache" ? "erro-rede" : "sucesso");
-        }
-    } catch (error) {
-        exibirFeedback(error.tipo === "api"
-            ? "O registro foi recusado pela API. Revise os dados."
-            : "Não foi possível registrar. Tente novamente.", error.tipo === "api" ? "erro-validacao" : "erro-rede");
-    }
+    enviarRegistro(modoVozAtivado ? "Voz" : "Manual");
 });
 
 // === LÓGICA DE INICIALIZAÇÃO E TECLADO ===
@@ -846,8 +575,9 @@ document.addEventListener('keydown', function(event) {
         return;
     }
 
-    // Se já estiver na tela principal e pressionar a Barra de Espaço fora de campos de texto:
-    if (modoVozAtivado && event.code === 'Space' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+    // Se já estiver na tela principal e pressionar a Barra de Espaço fora de campos:
+    if (modoVozAtivado && event.code === 'Space' && document.activeElement.tagName !== 'SELECT'
+            && document.activeElement.tagName !== 'BUTTON') {
         event.preventDefault();
         iniciarAssistenteDeVoz();
     }
@@ -859,24 +589,17 @@ if (btnNormal) {
     });
 }
 
-// 2. Leitura dos campos com a tecla TAB (Focus)
-const elementosNavegaveis = document.querySelectorAll('input, button, select');
-
-elementosNavegaveis.forEach(elemento => {
+// 2. Leitura dos elementos com a tecla TAB (Focus) no modo de voz
+document.querySelectorAll('button, select').forEach(elemento => {
     elemento.addEventListener('focus', () => {
         // Se estiver ativamente em fluxo de pergunta por voz, não interrompe com leitura de focus
         if (etapaConversa !== "IDLE") return;
+        if (elemento.closest('dialog')) return;
 
-        let textoParaLer = elemento.getAttribute('aria-label') || elemento.placeholder || elemento.innerText || elemento.name;
-
+        let textoParaLer = elemento.getAttribute('aria-label') || elemento.innerText || elemento.name;
         if (elemento.id === 'tipo-registro') {
             textoParaLer = "Selecione o tipo de registro. Use as setas para cima e para baixo para mudar.";
         }
-
-        if (elemento.tagName === 'INPUT') {
-            falar("Campo " + textoParaLer + ". Pode começar a escrever.");
-        } else {
-            falar(textoParaLer);
-        }
+        falar(textoParaLer);
     });
 });

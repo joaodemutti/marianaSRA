@@ -42,14 +42,15 @@
             <img src="images.jpg" alt="Logo senai" class="hero-img">
             
             <form class="formulario" id="formulario-registro">
-                <div class="input-group">
-                    <label for="nome">Nome completo:</label>
-                    <input type="text" id="nome" name="nome" placeholder="Digite o seu nome completo" required>
-                </div>
-
-                <div class="input-group">
-                    <label for="cpf">CPF:</label>
-                    <input type="text" id="cpf" name="cpf" placeholder="Digite seu CPF" maxlength="14" required>
+                <div class="identificacao">
+                    <p class="identificacao__titulo">Identifique-se com a carteirinha:</p>
+                    <div class="leitura-botoes">
+                        <button type="button" id="btn-ler-qrcode" class="btn-secundario">Ler QR Code</button>
+                        <button type="button" id="btn-ler-codigo" class="btn-secundario">Ler código de barras</button>
+                    </div>
+                    <p id="aluno-identificado" class="aluno-identificado" hidden>
+                        Aluno: <strong id="aluno-nome"></strong>
+                    </p>
                 </div>
 
                 <div class="input-group">
@@ -60,12 +61,7 @@
                     </select>
                 </div>
 
-                <div class="leitura-botoes">
-                    <button type="button" id="btn-ler-qrcode" class="btn-secundario">Ler QR Code</button>
-                    <button type="button" id="btn-ler-codigo" class="btn-secundario">Ler código de barras</button>
-                </div>
-
-                <button type="submit" class="btn-submit">Enviar Registro</button>
+                <button type="submit" id="btn-enviar" class="btn-submit" disabled>Enviar Registro</button>
                 <div id="feedback-registro" class="feedback" role="status" aria-live="polite" hidden></div>
             </form>
         </div>
