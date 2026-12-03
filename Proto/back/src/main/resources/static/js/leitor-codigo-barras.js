@@ -105,17 +105,61 @@
         }, function () { return false; });
     }
 
+    /** Junta vários leitores: analisa com todos ao mesmo tempo e une os resultados. */
+    function detectorCombinado(leitores) {
+        return {
+            leitores: leitores.length,
+            detect: function (fonte) {
+                return Promise.all(leitores.map(function (l) {
+                    return l.detect(fonte).catch(function () { return []; });
+                })).then(unirResultados);
+            }
+        };
+    }
+
+    function unirResultados(listas) {
+        var vistos = {};
+        var todos = [];
+        listas.forEach(function (lista) {
+            (lista || []).forEach(function (c) {
+                var chave = c.format + '|' + c.rawValue;
+                if (!vistos[chave]) { vistos[chave] = true; todos.push(c); }
+            });
+        });
+        return todos;
+    }
+
+    /** Analisa todas as versões do quadro ao mesmo tempo (normal e espelhada...). */
+    function detectarQuadro(detector, video, n) {
+        return Promise.all(fontesDoQuadro(video, n).map(function (fonte) {
+            return detector.detect(fonte);
+        })).then(unirResultados);
+    }
+
     function obterDetector(formatos) {
         var chave = formatos.slice().sort().join(',');
         if (detectores[chave]) return detectores[chave];
 
-        detectores[chave] = nativoAtende(formatos).then(function (usarNativo) {
-            if (usarNativo) return new global.BarcodeDetector({ formats: formatos });
-            if (typeof global.WebAssembly !== 'object') {
-                throw LeituraErro(ERROS.SEM_SUPORTE, 'O navegador não suporta WebAssembly.');
-            }
-            return carregarPonyfill().then(function (api) {
-                return new api.BarcodeDetector({ formats: formatos });
+        // Os dois leitores rodam juntos o tempo todo: o nativo do navegador
+        // (quando existe e aceita os formatos) e o ZXing; vale o que qualquer
+        // um achar. Se um faltar ou não carregar, o outro segue sozinho.
+        detectores[chave] = nativoAtende(formatos).then(function (temNativo) {
+            var nativo = temNativo ? new global.BarcodeDetector({ formats: formatos }) : null;
+            var zxing = typeof global.WebAssembly === 'object'
+                ? carregarPonyfill().then(function (api) {
+                    return new api.BarcodeDetector({ formats: formatos });
+                }, function (erro) {
+                    if (!nativo) throw erro;
+                    console.warn('ZXing não carregou; seguindo só com o leitor nativo.', erro);
+                    return null;
+                })
+                : Promise.resolve(null);
+            return zxing.then(function (z) {
+                var leitores = [nativo, z].filter(Boolean);
+                if (!leitores.length) {
+                    throw LeituraErro(ERROS.SEM_SUPORTE, 'O navegador não tem leitor de códigos nem WebAssembly.');
+                }
+                return detectorCombinado(leitores);
             });
         }).catch(function (erro) {
             delete detectores[chave];
@@ -178,24 +222,23 @@
 
     var cancelarLeituraAtual = null;
 
-    // ---------- Variações do quadro ----------
-    // Os quadros analisados se revezam entre quatro versões da imagem:
-    //  0. como veio da câmera;
-    //  1. espelhada de volta (webcams e câmeras frontais podem espelhar; o
-    //     ZXing lê espelhado, o leitor nativo do navegador pode não ler);
-    //  2. e 3. o centro da imagem ampliado 2× (normal e espelhado): webcam de
-    //     PC tem foco fixo e o código de barras fica pequeno; ampliado, as
-    //     barras finas chegam ao leitor com o dobro de pixels.
-    var canvasQuadro = null;
+    // ---------- Versões do quadro ----------
+    // Cada análise usa ao mesmo tempo a imagem como veio da câmera e a
+    // espelhada de volta (webcams e câmeras frontais podem espelhar). A cada
+    // duas análises entra também o centro ampliado 2× (normal e espelhado):
+    // em webcam de PC o código de barras fica pequeno e, ampliado, as barras
+    // finas chegam ao leitor com o dobro de pixels.
     var FRACAO_CENTRO = 0.5;
+    var canvases = {};
 
     function desenhar(video, espelhar, ampliarCentro) {
+        var chave = (espelhar ? 'e' : 'n') + (ampliarCentro ? 'c' : 't');
         var w = video.videoWidth;
         var h = video.videoHeight;
-        if (!canvasQuadro) canvasQuadro = document.createElement('canvas');
-        if (canvasQuadro.width !== w) canvasQuadro.width = w;
-        if (canvasQuadro.height !== h) canvasQuadro.height = h;
-        var ctx = canvasQuadro.getContext('2d', { willReadFrequently: true });
+        var canvas = canvases[chave] || (canvases[chave] = document.createElement('canvas'));
+        if (canvas.width !== w) canvas.width = w;
+        if (canvas.height !== h) canvas.height = h;
+        var ctx = canvas.getContext('2d', { willReadFrequently: true });
         ctx.imageSmoothingEnabled = true;
         ctx.setTransform(espelhar ? -1 : 1, 0, 0, 1, espelhar ? w : 0, 0);
         if (ampliarCentro) {
@@ -206,17 +249,14 @@
             ctx.drawImage(video, 0, 0, w, h);
         }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        return canvasQuadro;
+        return canvas;
     }
 
-    /** Fonte da análise para o quadro de número n (reveza as quatro versões). */
-    function fonteDoQuadro(video, n) {
-        switch (n % 4) {
-            case 1: return desenhar(video, true, false);
-            case 2: return desenhar(video, false, true);
-            case 3: return desenhar(video, true, true);
-            default: return video;
-        }
+    /** Versões analisadas juntas na análise de número n. */
+    function fontesDoQuadro(video, n) {
+        return n % 2 === 0
+            ? [video, desenhar(video, true, false)]
+            : [desenhar(video, false, true), desenhar(video, true, true)];
     }
 
     function ler(opcoes) {
@@ -316,7 +356,7 @@
             function analisar(detector) {
                 if (encerrada) return;
                 var pronto = video.readyState >= 2 && video.videoWidth > 0;
-                var deteccao = pronto ? detector.detect(fonteDoQuadro(video, quadros++)) : Promise.resolve([]);
+                var deteccao = pronto ? detectarQuadro(detector, video, quadros++) : Promise.resolve([]);
                 deteccao.then(function (codigos) {
                     if (encerrada) return;
                     for (var i = 0; i < codigos.length; i++) {
@@ -410,7 +450,7 @@
         function analisar() {
             if (parado || !stream || !detector) return;
             if (pausado || video.readyState < 2 || !video.videoWidth) { agendar(); return; }
-            detector.detect(fonteDoQuadro(video, quadros++)).then(function (codigos) {
+            detectarQuadro(detector, video, quadros++).then(function (codigos) {
                 if (parado || pausado) { agendar(); return; }
                 var validos = codigos.filter(function (c) { return c.rawValue && formatos.indexOf(c.format) !== -1; });
                 validos.sort(function (a, b) { return prioridade(a.format) - prioridade(b.format); });
