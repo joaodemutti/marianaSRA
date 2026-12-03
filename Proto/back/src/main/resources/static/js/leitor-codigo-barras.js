@@ -176,6 +176,30 @@
 
     var cancelarLeituraAtual = null;
 
+    // ---------- Imagem espelhada ----------
+    // Webcams e câmeras frontais podem entregar a imagem espelhada. O ZXing lê
+    // códigos espelhados, mas o leitor nativo do navegador pode não ler; por
+    // isso os quadros se alternam: um como veio, outro espelhado de volta.
+    var canvasEspelho = null;
+
+    function quadroEspelhado(video) {
+        var w = video.videoWidth;
+        var h = video.videoHeight;
+        if (!canvasEspelho) canvasEspelho = document.createElement('canvas');
+        if (canvasEspelho.width !== w) canvasEspelho.width = w;
+        if (canvasEspelho.height !== h) canvasEspelho.height = h;
+        var ctx = canvasEspelho.getContext('2d', { willReadFrequently: true });
+        ctx.setTransform(-1, 0, 0, 1, w, 0);
+        ctx.drawImage(video, 0, 0, w, h);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        return canvasEspelho;
+    }
+
+    /** Fonte da análise: alterna entre o vídeo e o quadro espelhado. */
+    function fonteDoQuadro(video, numeroDoQuadro) {
+        return numeroDoQuadro % 2 === 1 ? quadroEspelhado(video) : video;
+    }
+
     function ler(opcoes) {
         opcoes = opcoes || {};
         var video = opcoes.video;
@@ -269,10 +293,11 @@
                 else falhar(LeituraErro(ERROS.ERRO_DESCONHECIDO, 'Falha ao iniciar a leitura.', erro));
             });
 
+            var quadros = 0;
             function analisar(detector) {
                 if (encerrada) return;
                 var pronto = video.readyState >= 2 && video.videoWidth > 0;
-                var deteccao = pronto ? detector.detect(video) : Promise.resolve([]);
+                var deteccao = pronto ? detector.detect(fonteDoQuadro(video, quadros++)) : Promise.resolve([]);
                 deteccao.then(function (codigos) {
                     if (encerrada) return;
                     for (var i = 0; i < codigos.length; i++) {
@@ -362,10 +387,11 @@
             if (!parado && stream) timer = setTimeout(analisar, INTERVALO_ANALISE_MS);
         }
 
+        var quadros = 0;
         function analisar() {
             if (parado || !stream || !detector) return;
             if (pausado || video.readyState < 2 || !video.videoWidth) { agendar(); return; }
-            detector.detect(video).then(function (codigos) {
+            detector.detect(fonteDoQuadro(video, quadros++)).then(function (codigos) {
                 if (parado || pausado) { agendar(); return; }
                 var validos = codigos.filter(function (c) { return c.rawValue && formatos.indexOf(c.format) !== -1; });
                 validos.sort(function (a, b) { return prioridade(a.format) - prioridade(b.format); });
