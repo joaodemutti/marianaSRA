@@ -138,8 +138,10 @@
             audio: false,
             video: {
                 facingMode: { ideal: 'environment' },
-                width: { ideal: 1280 },
-                height: { ideal: 720 }
+                // Mais pixels ajudam no código de barras (barras finas); a câmera
+                // usa o máximo que tiver até isso.
+                width: { ideal: 1920 },
+                height: { ideal: 1080 }
             }
         }).catch(function (erro) {
             throw traduzirErroCamera(erro);
@@ -176,28 +178,45 @@
 
     var cancelarLeituraAtual = null;
 
-    // ---------- Imagem espelhada ----------
-    // Webcams e câmeras frontais podem entregar a imagem espelhada. O ZXing lê
-    // códigos espelhados, mas o leitor nativo do navegador pode não ler; por
-    // isso os quadros se alternam: um como veio, outro espelhado de volta.
-    var canvasEspelho = null;
+    // ---------- Variações do quadro ----------
+    // Os quadros analisados se revezam entre quatro versões da imagem:
+    //  0. como veio da câmera;
+    //  1. espelhada de volta (webcams e câmeras frontais podem espelhar; o
+    //     ZXing lê espelhado, o leitor nativo do navegador pode não ler);
+    //  2. e 3. o centro da imagem ampliado 2× (normal e espelhado): webcam de
+    //     PC tem foco fixo e o código de barras fica pequeno; ampliado, as
+    //     barras finas chegam ao leitor com o dobro de pixels.
+    var canvasQuadro = null;
+    var FRACAO_CENTRO = 0.5;
 
-    function quadroEspelhado(video) {
+    function desenhar(video, espelhar, ampliarCentro) {
         var w = video.videoWidth;
         var h = video.videoHeight;
-        if (!canvasEspelho) canvasEspelho = document.createElement('canvas');
-        if (canvasEspelho.width !== w) canvasEspelho.width = w;
-        if (canvasEspelho.height !== h) canvasEspelho.height = h;
-        var ctx = canvasEspelho.getContext('2d', { willReadFrequently: true });
-        ctx.setTransform(-1, 0, 0, 1, w, 0);
-        ctx.drawImage(video, 0, 0, w, h);
+        if (!canvasQuadro) canvasQuadro = document.createElement('canvas');
+        if (canvasQuadro.width !== w) canvasQuadro.width = w;
+        if (canvasQuadro.height !== h) canvasQuadro.height = h;
+        var ctx = canvasQuadro.getContext('2d', { willReadFrequently: true });
+        ctx.imageSmoothingEnabled = true;
+        ctx.setTransform(espelhar ? -1 : 1, 0, 0, 1, espelhar ? w : 0, 0);
+        if (ampliarCentro) {
+            var cw = w * FRACAO_CENTRO;
+            var ch = h * FRACAO_CENTRO;
+            ctx.drawImage(video, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, w, h);
+        } else {
+            ctx.drawImage(video, 0, 0, w, h);
+        }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        return canvasEspelho;
+        return canvasQuadro;
     }
 
-    /** Fonte da análise: alterna entre o vídeo e o quadro espelhado. */
-    function fonteDoQuadro(video, numeroDoQuadro) {
-        return numeroDoQuadro % 2 === 1 ? quadroEspelhado(video) : video;
+    /** Fonte da análise para o quadro de número n (reveza as quatro versões). */
+    function fonteDoQuadro(video, n) {
+        switch (n % 4) {
+            case 1: return desenhar(video, true, false);
+            case 2: return desenhar(video, false, true);
+            case 3: return desenhar(video, true, true);
+            default: return video;
+        }
     }
 
     function ler(opcoes) {
