@@ -65,6 +65,34 @@ function tocarBipDeEscuta() {
     }
 }
 
+// Voz em português escolhida sempre da mesma forma, para não variar entre as falas.
+// Sem isso o navegador usa a voz pt-BR "padrão", que pode mudar (no Chrome, a
+// primeira fala às vezes sai na voz do sistema, antes de a lista carregar).
+const PREFERENCIA_DE_VOZES = [
+    /Google português do Brasil/i,
+    /Francisca/i, /Thalita/i, /Antonio/i,   // Microsoft (Edge/Windows)
+    /Luciana/i,                             // Apple (iPhone/Mac)
+    /Maria/i, /Daniel/i
+];
+let vozEscolhida = null;
+
+function escolherVoz() {
+    if (!window.speechSynthesis) return null;
+    const vozes = window.speechSynthesis.getVoices()
+        .filter(v => (v.lang || "").replace("_", "-").toLowerCase().startsWith("pt-br"));
+    if (!vozes.length) return null;
+    for (const padrao of PREFERENCIA_DE_VOZES) {
+        const achada = vozes.find(v => padrao.test(v.name));
+        if (achada) return achada;
+    }
+    return vozes.find(v => v.localService) || vozes[0];
+}
+
+if (window.speechSynthesis) {
+    vozEscolhida = escolherVoz();
+    window.speechSynthesis.addEventListener?.("voiceschanged", () => { vozEscolhida = escolherVoz(); });
+}
+
 // Fala um texto e executa um callback quando a fala terminar.
 // Fora do modo de voz não fala nada, a não ser com falarMesmoSemModoVoz.
 function falarComCallback(texto, callbackAposFalar, falarMesmoSemModoVoz) {
@@ -89,6 +117,8 @@ function falarComCallback(texto, callbackAposFalar, falarMesmoSemModoVoz) {
     const fala = new SpeechSynthesisUtterance(texto);
     fala.lang = 'pt-BR';
     fala.rate = 1.08;
+    if (!vozEscolhida) vozEscolhida = escolherVoz();
+    if (vozEscolhida) fala.voice = vozEscolhida;
     window._activeUtterance = fala;
 
     let finalizado = false;
@@ -540,9 +570,12 @@ async function enviarRegistro(origemRegistro) {
         etapaConversa = "IDLE";
 
         if (resposta.ok) {
-            mostrarFeedback(`${dados.tipo} registrado para ${dados.nome} às ${dados.horario}.`, "sucesso");
+            mostrarFeedback(`${dados.tipo} registrado com sucesso para ${dados.nome} às ${dados.horario}.`, "sucesso");
+            // A confirmação é falada sempre, com ou sem o modo de acessibilidade.
             if (modoVozAtivado) {
                 falarComCallback(`${dados.mensagemVoz} Para um novo registro, pressione a Barra de Espaço.`);
+            } else {
+                falarSempre(dados.mensagemVoz);
             }
         } else {
             exibirFeedback(dados.mensagemVoz || "O registro foi recusado. Leia a carteirinha novamente.", "erro-validacao");

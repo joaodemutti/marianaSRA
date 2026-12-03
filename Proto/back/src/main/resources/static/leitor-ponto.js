@@ -88,6 +88,7 @@
     function destravarFala() {
         if (!window.speechSynthesis || typeof SpeechSynthesisUtterance !== 'function') return;
         var silencio = new SpeechSynthesisUtterance(' ');
+        silencio.lang = 'pt-BR';
         silencio.volume = 0;
         window.speechSynthesis.speak(silencio);
     }

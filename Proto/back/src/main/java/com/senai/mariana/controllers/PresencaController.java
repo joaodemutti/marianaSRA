@@ -78,7 +78,7 @@ public class PresencaController {
         resposta.put("tipo", salvo.getTipo());
         resposta.put("data", salvo.getDataRegistro().toString());
         resposta.put("horario", salvo.getHorarioRegistro().format(FORMATO_HORA));
-        resposta.put("mensagemVoz", salvo.getTipo() + " registrado para " + aluno.get().getNome()
+        resposta.put("mensagemVoz", salvo.getTipo() + " registrado com sucesso para " + aluno.get().getNome()
                 + " às " + salvo.getHorarioRegistro().format(FORMATO_HORA) + ".");
         return ResponseEntity.ok(resposta);
     }
