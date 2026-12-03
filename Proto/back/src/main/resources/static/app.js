@@ -1,11 +1,14 @@
 const STORAGE_KEY = "registrosAtrasos";
 // Endpoint configurado apontando para o backend Spring Boot ou Serverless na Vercel
-const isLocal = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-const isSpringPort = window.location.port === "8080";
-
-const API_URL = window.APP_CONFIG?.API_URL?.trim() || ((isLocal && isSpringPort)
-    ? "http://localhost:8080/api/frequencia/registrar"
-    : "/api/frequencia/registrar");
+// (isLocal/isSpringPort ficam dentro da função para não colidir com as mesmas
+// constantes declaradas em config.js, o que impedia este arquivo de rodar.)
+const API_URL = window.APP_CONFIG?.API_URL?.trim() || (() => {
+    const isLocal = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+    const isSpringPort = window.location.port === "8080";
+    return (isLocal && isSpringPort)
+        ? "http://localhost:8080/api/frequencia/registrar"
+        : "/api/frequencia/registrar";
+})();
 
 const form = document.querySelector("#formulario-registro");
 const cpfInput = document.querySelector("#cpf");

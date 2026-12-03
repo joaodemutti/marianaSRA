@@ -60,16 +60,28 @@
                     </select>
                 </div>
 
+                <button type="button" id="btn-ler-codigo" class="btn-secundario">Ler código pela câmera</button>
+
                 <button type="submit" class="btn-submit">Enviar Registro</button>
                 <div id="feedback-registro" class="feedback" role="status" aria-live="polite" hidden></div>
             </form>
         </div>
     </main>
 
+    <!-- Leitura de código de barras pela câmera (mínimo: mostra o valor lido) -->
+    <dialog id="modal-leitor" class="modal-leitor" aria-labelledby="modal-leitor-titulo">
+        <h2 id="modal-leitor-titulo">Leitura de código</h2>
+        <video id="leitor-video" class="modal-leitor__video" playsinline muted></video>
+        <p id="leitor-mensagem" class="modal-leitor__mensagem" role="status" aria-live="polite"></p>
+        <button type="button" id="leitor-fechar" class="btn-submit">Cancelar</button>
+    </dialog>
+
     <footer>
         <p>&copy; 2026 Senai. Todos os direitos reservados.</p>
     </footer>
     <script src="config.js"></script>
     <script src="app.js"></script>
+    <script src="js/leitor-codigo-barras.js"></script>
+    <script src="leitor-ponto.js"></script>
 </body>
 </html>
