@@ -46,9 +46,10 @@
     var titulo = document.querySelector('.identificacao__titulo');
     if (titulo) titulo.textContent = 'Aproxime a carteirinha da câmera (QR Code ou código de barras):';
     var status = document.getElementById('ao-vivo-status');
+    var botaoManual = document.getElementById('ao-vivo-manual');
     var video = document.getElementById('ao-vivo-video');
 
-    // procurando | consultando | vincular | identificado
+    // procurando | consultando | vincular | manual | identificado
     var estado = 'procurando';
     var codigoPendente = null;
     var prazoVinculo = null;
@@ -69,6 +70,7 @@
 
     function voltarAProcurar() {
         clearTimeout(prazoVinculo);
+        if (botaoManual) botaoManual.hidden = true;
         estado = 'procurando';
         codigoPendente = null;
         mostrarStatus(PROCURANDO);
@@ -84,6 +86,7 @@
 
     function identificado(dados) {
         clearTimeout(prazoVinculo);
+        if (botaoManual) botaoManual.hidden = true;
         estado = 'identificado';
         codigoPendente = null;
         leitor.pausar();
@@ -134,6 +137,7 @@
                 mostrarStatus('Agora mostre o código de barras da carteirinha para a câmera.');
                 feedback(PEDIR_CODIGO_DE_BARRAS, 'erro-validacao');
                 falarSempre(PEDIR_CODIGO_DE_BARRAS);
+                if (botaoManual && typeof window.abrirVinculoManual === 'function') botaoManual.hidden = false;
                 prazoVinculo = setTimeout(function () {
                     if (estado !== 'vincular') return;
                     feedback('O código de barras não foi lido a tempo. Aproxime a carteirinha de novo.', 'erro-validacao');
@@ -160,10 +164,17 @@
             function () { erroDaLeitura(ERRO_REDE); });
     }
 
-    // Devolve true quando o código foi aproveitado; false deixa o próximo
-    // código do mesmo quadro ser oferecido (ex.: o QR que espera vínculo).
+    // Devolve sempre false, para que todos os códigos do quadro sejam
+    // oferecidos: o QR que espera vínculo é pulado e o código de barras ao lado
+    // dele é usado; depois que a consulta começa, os demais só são guardados
+    // como da mesma carteirinha.
     function aoDetectar(lido) {
-        if (estado === 'consultando' || estado === 'identificado') return true;
+        if (estado === 'consultando' || estado === 'identificado' || estado === 'manual') {
+            // Outros códigos da mesma carteirinha (ex.: o código de barras ao lado
+            // do QR já vinculado): guardados para não serem lidos logo depois do fim.
+            if (valoresDoAluno.indexOf(lido.valor) === -1) valoresDoAluno.push(lido.valor);
+            return false;
+        }
         if (lido.formato === 'qr_code' && estado === 'vincular' && lido.valor === codigoPendente) return false;
         if (ignorado(lido.valor)) return false;
         ignorar(lido.valor, IGNORAR_REPETIDO_MS);
@@ -178,7 +189,7 @@
             valoresDoAluno = [lido.valor];
             consultarCpf(lido.valor);
         }
-        return true;
+        return false;
     }
 
     function aoErroCamera(erro) {
@@ -188,11 +199,30 @@
         feedback(texto, 'erro-validacao');
     }
 
+    // QR sem vínculo e código de barras que não lê: a administração vincula
+    // digitando o CPF e um código do app autenticador (modal de leitor-ponto.js).
+    if (botaoManual) {
+        botaoManual.addEventListener('click', function () {
+            if (estado !== 'vincular' || typeof window.abrirVinculoManual !== 'function') return;
+            clearTimeout(prazoVinculo);
+            estado = 'manual';
+            leitor.pausar();
+            botaoManual.hidden = true;
+            mostrarStatus('Vínculo pela administração: digite o CPF e o código do app autenticador.');
+            window.abrirVinculoManual(codigoPendente, {
+                aoConcluir: identificado,
+                aoFechar: voltarAProcurar
+            });
+        });
+    }
+
     var leitor = LeitorCodigoBarras.continuo({
         video: video,
         formatos: FORMATOS,
         aoDetectar: aoDetectar,
-        aoErro: aoErroCamera
+        aoErro: aoErroCamera,
+        // Código de barras só vale com os dígitos do CPF certos (descarta leitura parcial).
+        validar: LeitorCodigoBarras.cpfOuQr
     });
     mostrarStatus(PROCURANDO);
 

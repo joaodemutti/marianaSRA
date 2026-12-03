@@ -50,7 +50,7 @@ O sistema adota estritamente os padrões visuais da marca SENAI na sua interface
 
 ## ✨ Funcionalidades Principais
 
-- 🪪 **Ponto pela carteirinha:** o aluno lê o **QR Code** ou o **código de barras** (CPF) da carteirinha pela câmera do celular ou do computador, escolhe **Atraso** ou **Saída Adiantada** e envia. Na primeira leitura do QR, o sistema pede o código de barras e vincula o QR ao aluno.
+- 🪪 **Ponto pela carteirinha:** o aluno lê o **QR Code** ou o **código de barras** (CPF) da carteirinha pela câmera do celular ou do computador, escolhe **Atraso** ou **Saída Adiantada** e envia. Na primeira leitura do QR, o sistema pede o código de barras e vincula o QR ao aluno. Se o código de barras não for lido (webcam de foco fixo), a administração vincula ali mesmo digitando o CPF e um código do app autenticador (de uso único, sem abrir sessão).
 - 🔊 **Resultado sempre falado:** o nome do aluno (ou "aluno não encontrado") é falado a cada leitura, com ou sem o modo de acessibilidade.
 - 🎙️ **Modo de acessibilidade por voz:** ativado pela Barra de Espaço na tela inicial. O assistente pede para abrir a câmera, fala o nome do aluno, pergunta o tipo de registro por voz e confirma o envio.
 - 📥 **Importação de alunos por planilha** (.xlsx, .xls ou .csv, compatível com a exportação do SGSET). Idempotente: importar de novo não duplica nada.

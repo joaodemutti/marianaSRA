@@ -161,6 +161,48 @@ class CarteirinhaTests {
         assertEquals(HttpStatus.BAD_REQUEST, carteirinhaController.vincular(Map.of("cpf", "52998224725"), req()).getStatusCode());
     }
 
+    @Test
+    void vinculoManualExigeCodigoDoAutenticadorAntesDeQualquerConsulta() {
+        // Código errado: recusado sem revelar se o CPF existe
+        ResponseEntity<Map<String, Object>> errado = carteirinhaController.vincularManual(
+                Map.of("codigo", CODIGO_QR, "cpf", "111.444.777-35", "codigoAutenticador", "abcdef"), req());
+        assertEquals(HttpStatus.FORBIDDEN, errado.getStatusCode());
+        assertEquals("codigo_autenticador_invalido", errado.getBody().get("status"));
+        assertNull(errado.getHeaders().getFirst(org.springframework.http.HttpHeaders.SET_COOKIE));
+        assertEquals(HttpStatus.FORBIDDEN, carteirinhaController.vincularManual(
+                Map.of("codigo", CODIGO_QR, "cpf", "52998224725"), req()).getStatusCode());
+        assertNull(alunoRepository.findById(ana.getId()).orElseThrow().getCodigoCarteirinha());
+
+        // CPF incompleto nem chega ao autenticador
+        assertEquals(HttpStatus.BAD_REQUEST, carteirinhaController.vincularManual(
+                Map.of("codigo", CODIGO_QR, "cpf", "5299822472", "codigoAutenticador", codigoDoApp()), req()).getStatusCode());
+    }
+
+    @Test
+    void vinculoManualComCodigoDoAppVinculaETrocaCarteirinhaAntiga() {
+        ana.setCodigoCarteirinha("CARTEIRINHA-ANTIGA");
+        alunoRepository.save(ana);
+
+        ResponseEntity<Map<String, Object>> resposta = carteirinhaController.vincularManual(
+                Map.of("codigo", CODIGO_QR, "cpf", "529.982.247-25", "codigoAutenticador", codigoDoApp()), req());
+        assertEquals(HttpStatus.OK, resposta.getStatusCode());
+        assertEquals("vinculado", resposta.getBody().get("status"));
+        assertEquals(java.util.Set.of("status", "mensagem", "aluno"), resposta.getBody().keySet());
+        assertNotNull(resposta.getHeaders().getFirst(org.springframework.http.HttpHeaders.SET_COOKIE));
+        assertEquals(CODIGO_QR, alunoRepository.findById(ana.getId()).orElseThrow().getCodigoCarteirinha());
+
+        // O mesmo código do app não vale duas vezes
+        assertEquals(HttpStatus.FORBIDDEN, carteirinhaController.vincularManual(
+                Map.of("codigo", "OUTRO", "cpf", "01234567890", "codigoAutenticador", codigoDoApp()), req()).getStatusCode());
+    }
+
+    /** Código do app da chave de teste (passo seguinte, para não colidir com outro teste no mesmo passo). */
+    private static String codigoDoApp() {
+        return com.senai.mariana.auth.Totp.codigo(
+                com.senai.mariana.auth.Totp.decodificarBase32("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
+                com.senai.mariana.auth.Totp.passo(System.currentTimeMillis() / 1000) + 1);
+    }
+
     /** Requisição com IP aleatório, para o limite por IP não interferir entre testes. */
     private static org.springframework.mock.web.MockHttpServletRequest req() {
         org.springframework.mock.web.MockHttpServletRequest r = new org.springframework.mock.web.MockHttpServletRequest();

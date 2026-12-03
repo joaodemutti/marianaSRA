@@ -572,6 +572,48 @@ tbody tr:nth-child(even) {
     overflow-wrap: anywhere;
 }
 
+.modal-leitor__dica {
+    background: #fff8e1;
+    border-left: 3px solid #f2a900;
+    color: var(--ink);
+    font-size: 0.9rem;
+    margin: 0 0 16px;
+    padding: 8px 10px;
+}
+
+.modal-leitor__link {
+    background: none;
+    border: 0;
+    color: var(--senai-red);
+    cursor: pointer;
+    display: block;
+    font-size: 0.9rem;
+    margin: 0 auto 14px;
+    padding: 4px 0;
+    text-decoration: underline;
+}
+
+.modal-leitor__manual {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.modal-leitor__manual .modal-leitor__link {
+    margin-bottom: 0;
+}
+
+.modal-leitor__erro {
+    color: var(--senai-red);
+    font-size: 0.9rem;
+    margin: 0;
+}
+
+.ao-vivo__manual {
+    margin: 6px auto 0;
+}
+
 .modal-leitor .btn-submit {
     width: 100%;
 }
@@ -804,5 +846,12 @@ tbody tr:nth-child(even) {
     color: var(--muted);
     font-size: 0.9rem;
     margin: 0;
+    text-align: center;
+}
+
+.ao-vivo__dica {
+    color: var(--muted);
+    font-size: 0.8rem;
+    margin: 4px 0 0;
     text-align: center;
 }

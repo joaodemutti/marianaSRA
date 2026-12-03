@@ -132,13 +132,31 @@ public class AutenticacaoService {
 
     /** Login só com o código do app autenticador. */
     public synchronized Resultado entrar(String codigo, String ip) {
-        if (!configurado()) return new Resultado(Situacao.NAO_CONFIGURADO, 0, null);
+        Conferencia c = conferirCodigo(codigo, ip);
+        if (c.autenticadorId() == null) return c.resultado();
+        return new Resultado(Situacao.OK, 0, criarSessao(c.autenticadorId()));
+    }
+
+    /**
+     * Autoriza uma ação pontual com um código do app autenticador, sem abrir
+     * sessão (ex.: vincular carteirinha na tela de ponto). Mesmas regras do
+     * login: código de uso único, falhas contadas e bloqueio por IP.
+     */
+    public synchronized Resultado autorizar(String codigo, String ip) {
+        return conferirCodigo(codigo, ip).resultado();
+    }
+
+    private record Conferencia(Resultado resultado, Integer autenticadorId) {
+    }
+
+    private Conferencia conferirCodigo(String codigo, String ip) {
+        if (!configurado()) return new Conferencia(new Resultado(Situacao.NAO_CONFIGURADO, 0, null), null);
         String chaveIp = ip == null ? "?" : ip;
         long espera = bloqueio(chaveIp);
-        if (espera > 0) return new Resultado(Situacao.BLOQUEADO, espera, null);
+        if (espera > 0) return new Conferencia(new Resultado(Situacao.BLOQUEADO, espera, null), null);
 
         List<Autenticador> todos = autenticadores.findAll();
-        if (todos.isEmpty()) return new Resultado(Situacao.SEM_AUTENTICADOR, 0, null);
+        if (todos.isEmpty()) return new Conferencia(new Resultado(Situacao.SEM_AUTENTICADOR, 0, null), null);
 
         String limpo = codigo == null ? "" : codigo.replaceAll("\\s", "");
         if (limpo.matches("\\d{6}")) {
@@ -152,12 +170,12 @@ public class AutenticacaoService {
                     a.setUltimoUso(clock.instant());
                     autenticadores.save(a);
                     falhas.apagarDoIp(chaveIp);
-                    return new Resultado(Situacao.OK, 0, criarSessao(a.getId()));
+                    return new Conferencia(new Resultado(Situacao.OK, 0, null), a.getId());
                 }
             }
         }
         registrarFalha(chaveIp);
-        return new Resultado(Situacao.INVALIDO, 0, null);
+        return new Conferencia(new Resultado(Situacao.INVALIDO, 0, null), null);
     }
 
     // ---------- Cadastro de autenticador ----------

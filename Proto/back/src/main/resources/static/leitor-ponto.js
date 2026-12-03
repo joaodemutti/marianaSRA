@@ -26,6 +26,14 @@
     var video = document.getElementById('leitor-video');
     var guia = document.getElementById('leitor-guia');
     var mensagem = document.getElementById('leitor-mensagem');
+    var dica = document.getElementById('leitor-dica');
+    var linkManual = document.getElementById('leitor-vincular-manual');
+    var formManual = document.getElementById('leitor-manual');
+    var campoCpf = document.getElementById('manual-cpf');
+    var campoCodigo = document.getElementById('manual-codigo');
+    var erroManual = document.getElementById('manual-erro');
+    var botaoEnviarManual = document.getElementById('manual-enviar');
+    var botaoVoltarManual = document.getElementById('manual-voltar');
     var botaoFechar = document.getElementById('leitor-fechar');
     var botaoQr = document.getElementById('btn-ler-qrcode');
     var botaoBarras = document.getElementById('btn-ler-codigo');
@@ -52,6 +60,12 @@
             guia: 'barras',
             formatos: FORMATOS_BARRAS
         },
+        barrasDeNovo: {
+            titulo: 'Vincular carteirinha',
+            instrucao: 'Leia o código de barras da carteirinha, alinhando-o com a linha vermelha.',
+            guia: 'barras',
+            formatos: FORMATOS_BARRAS
+        },
         barrasDireto: {
             titulo: 'Leitura do código de barras',
             instrucao: 'Alinhe o código de barras da carteirinha com a linha vermelha.',
@@ -69,6 +83,12 @@
     MENSAGENS_ERRO[ERROS.ERRO_DESCONHECIDO] = 'Não foi possível ler o código. Tente novamente.';
     var ERRO_REDE = 'Não foi possível consultar o servidor. Verifique a conexão e tente novamente.';
     var ALUNO_NAO_ENCONTRADO = 'Aluno não encontrado. Procure a administração.';
+    var TEMPO_ESGOTADO_BARRAS = 'Nenhum código de barras foi reconhecido. Se a imagem estava borrada, afaste um pouco a carteirinha; use boa luz e evite reflexo.';
+
+    // Webcam de computador costuma ter foco fixo: de perto o código borra. Se a
+    // leitura do código de barras demora, a tela orienta (sem falar).
+    var ESPERA_DICA_MS = 6000;
+    var DICA_BARRAS = 'Não está lendo? Afaste a carteirinha devagar até as barras ficarem nítidas na imagem, com boa luz e sem reflexo.';
 
     // Uma sessão vai da abertura até o fechamento do modal; fechar cancela tudo.
     var sessao = null;
@@ -117,6 +137,24 @@
         return mensagem.replace(/\.\s*/, ' (' + lido + '). ');
     }
 
+    function mostrarDica() {
+        if (!dica) return;
+        var texto = DICA_BARRAS;
+        var w = video.videoWidth, h = video.videoHeight;
+        if (w && h && w * h <= 1280 * 720) {
+            texto += ' Esta câmera tem pouca resolução (' + w + '×' + h + ') para código de barras: se não ler, ' +
+                'faça a primeira leitura (QR Code e código de barras) pelo celular; depois o QR Code basta aqui.';
+        }
+        dica.textContent = texto;
+        dica.hidden = false;
+    }
+
+    function esconderDica() {
+        if (!dica) return;
+        dica.hidden = true;
+        dica.textContent = '';
+    }
+
     function sessaoAtiva(s) {
         return sessao === s && !s.controle.signal.aborted;
     }
@@ -129,6 +167,7 @@
         var s = { controle: new AbortController(), botao: botao };
         sessao = s;
         botaoFechar.textContent = 'Cancelar';
+        fecharManual();
         modal.showModal();
         return s;
     }
@@ -166,18 +205,45 @@
             mostrar(modo.instrucao, true);
         }
 
-        return LeitorCodigoBarras.ler({ video: video, signal: s.controle.signal, formatos: modo.formatos })
+        // Cada leitura tem seu próprio controle: o vínculo manual para a câmera
+        // sem encerrar a sessão; fechar o modal encerra tudo.
+        var leitura = new AbortController();
+        s.leitura = leitura;
+        if (s.controle.signal.aborted) leitura.abort();
+        else s.controle.signal.addEventListener('abort', function () { leitura.abort(); });
+
+        esconderDica();
+        var timerDica = modo.guia === 'barras' ? setTimeout(function () {
+            if (sessaoAtiva(s) && !camera.hidden) mostrarDica();
+        }, ESPERA_DICA_MS) : null;
+
+        return LeitorCodigoBarras.ler({
+            video: video,
+            signal: leitura.signal,
+            formatos: modo.formatos,
+            // Código de barras só vale com os dígitos do CPF certos (descarta leitura parcial).
+            validar: LeitorCodigoBarras.cpfOuQr
+        })
             .then(function (resultado) {
+                clearTimeout(timerDica);
+                esconderDica();
                 camera.hidden = true;
                 return resultado.valor;
             }, function (erro) {
+                clearTimeout(timerDica);
+                esconderDica();
                 if (erro.codigo === ERROS.CANCELADA) {
+                    // Vínculo manual aberto: a câmera parou, o modal continua.
+                    if (s.manual && sessaoAtiva(s)) return null;
                     // Ex.: usuário saiu da aba. A câmera já foi liberada; fecha o modal.
                     if (sessao === s && modal.open) modal.close();
                     return null;
                 }
                 console.warn('Leitura de código falhou:', erro.codigo, erro.causa || erro);
-                if (sessaoAtiva(s)) encerrarComErro(MENSAGENS_ERRO[erro.codigo] || MENSAGENS_ERRO[ERROS.ERRO_DESCONHECIDO]);
+                var texto = erro.codigo === ERROS.TEMPO_ESGOTADO && modo.guia === 'barras'
+                    ? TEMPO_ESGOTADO_BARRAS
+                    : MENSAGENS_ERRO[erro.codigo] || MENSAGENS_ERRO[ERROS.ERRO_DESCONHECIDO];
+                if (sessaoAtiva(s)) encerrarComErro(texto);
                 return null;
             });
     }
@@ -194,9 +260,13 @@
             });
     }
 
-    function pedirCodigoDeBarras(s, codigo) {
-        ler(s, MODOS.barras).then(function (cpf) {
+    // de novo: volta do vínculo manual (sem repetir o aviso falado).
+    function pedirCodigoDeBarras(s, codigo, deNovo) {
+        s.codigoPendente = codigo;
+        linkManual.hidden = false;
+        ler(s, deNovo ? MODOS.barrasDeNovo : MODOS.barras).then(function (cpf) {
             if (cpf === null) return;
+            linkManual.hidden = true;
             mostrar('Vinculando carteirinha...', false);
             chamarApi(s, '/carteirinha/vincular', {
                 method: 'POST',
@@ -221,11 +291,103 @@
         encerrarComErro(r.dados.mensagem || ERRO_REDE);
     }
 
+    // --- Vínculo manual (administração) ---
+    // QR sem vínculo e código de barras que não lê: a administração digita o CPF
+    // e um código do app autenticador (de uso único; nada de sessão de login).
+
+    function abrirManual() {
+        var s = sessao;
+        if (!s || !s.codigoPendente) return;
+        s.manual = true;
+        if (s.leitura) s.leitura.abort();
+        camera.hidden = true;
+        esconderDica();
+        linkManual.hidden = true;
+        titulo.textContent = 'Vincular carteirinha';
+        mostrar('A administração digita o CPF do aluno e o código atual do app autenticador.', true);
+        limparManual();
+        botaoVoltarManual.hidden = !!s.semLeitura;
+        botaoFechar.textContent = 'Cancelar';
+        formManual.hidden = false;
+        campoCpf.focus();
+    }
+
+    function limparManual() {
+        campoCpf.value = '';
+        campoCodigo.value = '';
+        erroManual.hidden = true;
+        erroManual.textContent = '';
+        botaoEnviarManual.disabled = false;
+    }
+
+    function fecharManual() {
+        formManual.hidden = true;
+        linkManual.hidden = true;
+        limparManual();
+    }
+
+    function erroNoManual(texto, campo) {
+        erroManual.textContent = texto;
+        erroManual.hidden = false;
+        falar(texto);
+        if (campo) campo.focus();
+    }
+
+    function enviarManual(evento) {
+        evento.preventDefault();
+        var s = sessao;
+        if (!s || !s.codigoPendente || botaoEnviarManual.disabled) return;
+        var cpf = campoCpf.value.replace(/\D/g, '');
+        var codigoApp = campoCodigo.value.replace(/\s/g, '');
+        if (cpf.length !== 11) return erroNoManual('Digite os 11 números do CPF.', campoCpf);
+        if (!/^\d{6}$/.test(codigoApp)) return erroNoManual('Digite os 6 números do código do app autenticador.', campoCodigo);
+
+        erroManual.hidden = true;
+        botaoEnviarManual.disabled = true;
+        chamarApi(s, '/carteirinha/vincular-manual', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ codigo: s.codigoPendente, cpf: cpf, codigoAutenticador: codigoApp })
+        }).then(function (r) {
+            botaoEnviarManual.disabled = false;
+            if (!r) return;
+            if (r.ok && r.dados.aluno) {
+                fecharManual();
+                return concluir(s, r.dados);
+            }
+            campoCodigo.value = ''; // cada código do app vale uma vez
+            erroNoManual(r.dados.mensagem || ERRO_REDE, r.status === 404 || r.status === 400 ? campoCpf : campoCodigo);
+        });
+    }
+
+    function voltarALeitura() {
+        var s = sessao;
+        if (!s || !s.codigoPendente) return;
+        s.manual = false;
+        fecharManual();
+        pedirCodigoDeBarras(s, s.codigoPendente, true);
+    }
+
+    /**
+     * Abre direto o vínculo manual para um QR já lido (usado pelo modo ao vivo,
+     * que tem a própria câmera). opcoes.aoConcluir(dados) recebe o aluno
+     * identificado; opcoes.aoFechar() é chamado se o modal fechar sem vínculo.
+     */
+    window.abrirVinculoManual = function (codigo, opcoes) {
+        var s = abrirSessao(null);
+        s.codigoPendente = codigo;
+        s.semLeitura = true;
+        s.aoConcluir = opcoes && opcoes.aoConcluir;
+        s.aoFechar = opcoes && opcoes.aoFechar;
+        abrirManual();
+    };
+
     // Aluno identificado: fecha o modal e devolve o fluxo ao formulário (app.js).
     function concluir(s, dados) {
         if (!sessaoAtiva(s)) return;
         sessao = null;
         modal.close();
+        if (typeof s.aoConcluir === 'function') return s.aoConcluir(dados);
         if (typeof window.aplicarAlunoIdentificado === 'function') {
             window.aplicarAlunoIdentificado(dados.aluno, dados.mensagem);
         }
@@ -254,6 +416,9 @@
     // Usado pelo assistente de voz (app.js) quando o aluno diz "sim" para ler a carteirinha.
     window.iniciarLeituraQr = iniciarPeloQr;
     if (botaoBarras) botaoBarras.addEventListener('click', iniciarPeloCodigoDeBarras);
+    linkManual.addEventListener('click', abrirManual);
+    formManual.addEventListener('submit', enviarManual);
+    botaoVoltarManual.addEventListener('click', voltarALeitura);
 
     botaoFechar.addEventListener('click', function () {
         if (modal.open) modal.close();
@@ -261,11 +426,14 @@
 
     // Fechar (botão, Esc ou fim do fluxo) cancela câmera e consultas pendentes.
     modal.addEventListener('close', function () {
+        esconderDica();
+        fecharManual();
         if (sessao) {
-            var botao = sessao.botao;
-            sessao.controle.abort();
+            var s = sessao;
+            s.controle.abort();
             sessao = null;
-            if (botao) botao.focus();
+            if (s.botao) s.botao.focus();
+            if (typeof s.aoFechar === 'function') s.aoFechar();
         }
     });
 })();

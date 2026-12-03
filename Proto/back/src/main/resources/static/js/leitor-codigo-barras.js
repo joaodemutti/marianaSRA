@@ -15,6 +15,13 @@
  *     // erro.causa: erro original do navegador (quando houver)
  *   }
  *
+ * validar (opcional): confere cada código lido antes de aceitá-lo (ex.:
+ * LeitorCodigoBarras.cpfOuQr confere os dígitos do CPF). Um código recusado
+ * é ignorado e a busca continua: com a imagem ruim, o leitor às vezes lê só
+ * parte das barras. Se o mesmo valor recusado aparecer em
+ * REPETICOES_PARA_ACEITAR análises seguidas, ele é aceito assim mesmo (um
+ * código que não é CPF chega a quem chamou, que mostra o que foi lido).
+ *
  * A câmera é sempre liberada ao final: leitura, erro, cancelamento,
  * tempo esgotado ou saída da tela. Nenhuma imagem sai do navegador.
  *
@@ -30,6 +37,8 @@
     var FORMATOS_PADRAO = ['ean_13', 'code_128', 'qr_code'];
     var TEMPO_LIMITE_PADRAO_MS = 30000;
     var INTERVALO_ANALISE_MS = 120;
+    var REPETICOES_PARA_ACEITAR = 3;
+    var JANELA_REPETICAO_MS = 6000;
 
     var ERROS = Object.freeze({
         PERMISSAO_NEGADA: 'PERMISSAO_NEGADA',   // usuário ou navegador negou acesso à câmera
@@ -166,6 +175,51 @@
             throw erro;
         });
         return detectores[chave];
+    }
+
+    // ---------- Conferência das leituras ----------
+
+    /** Devolve aceitar(codigo): true se o código passa em validar ou já se repetiu o bastante. */
+    function filtroDeLeituras(validar) {
+        var recusados = {};
+        return function aceitar(codigo) {
+            if (typeof validar !== 'function' || validar(codigo.rawValue, codigo.format)) return true;
+            var agora = Date.now();
+            var chave = codigo.format + '|' + codigo.rawValue;
+            var r = recusados[chave];
+            if (!r || r.ate < agora) r = recusados[chave] = { vezes: 0, ate: agora + JANELA_REPETICAO_MS };
+            r.vezes++;
+            return r.vezes >= REPETICOES_PARA_ACEITAR;
+        };
+    }
+
+    /**
+     * Os 11 dígitos do CPF contido no valor lido, ou '' se não parecer um CPF.
+     * Aceita pontos, traços e espaços, e zeros extras à esquerda (o ITF só
+     * codifica quantidade par de dígitos).
+     */
+    function digitosCpf(valor) {
+        var texto = String(valor == null ? '' : valor).trim();
+        if (!/^[\d.\-\s]+$/.test(texto)) return '';
+        var digitos = texto.replace(/\D/g, '').replace(/^0+(?=\d{11}$)/, '');
+        return digitos.length >= 8 && digitos.length <= 11 ? ('00000000000' + digitos).slice(-11) : '';
+    }
+
+    /** CPF com dígitos verificadores corretos (leitura parcial quase nunca passa). */
+    function cpfValido(valor) {
+        var d = digitosCpf(valor);
+        if (!d || /^(\d)\1{10}$/.test(d)) return false;
+        for (var t = 9; t < 11; t++) {
+            var soma = 0;
+            for (var i = 0; i < t; i++) soma += Number(d[i]) * (t + 1 - i);
+            if ((soma * 10) % 11 % 10 !== Number(d[t])) return false;
+        }
+        return true;
+    }
+
+    /** Validador para a carteirinha: QR Code passa; código de barras precisa ser um CPF válido. */
+    function cpfOuQr(valor, formato) {
+        return formato === 'qr_code' || cpfValido(valor);
     }
 
     // ---------- Câmera ----------
@@ -318,6 +372,7 @@
         var signal = opcoes.signal;
         var formatos = (opcoes.formatos && opcoes.formatos.length) ? opcoes.formatos.slice() : FORMATOS_PADRAO.slice();
         var tempoLimiteMs = opcoes.tempoLimiteMs > 0 ? opcoes.tempoLimiteMs : TEMPO_LIMITE_PADRAO_MS;
+        var aceitar = filtroDeLeituras(opcoes.validar);
 
         if (!(video instanceof global.HTMLVideoElement)) {
             return Promise.reject(new TypeError('LeitorCodigoBarras.ler: "video" deve ser um elemento <video>.'));
@@ -414,7 +469,7 @@
                 deteccao.then(function (codigos) {
                     if (encerrada) return;
                     for (var i = 0; i < codigos.length; i++) {
-                        if (formatos.indexOf(codigos[i].format) !== -1 && codigos[i].rawValue) {
+                        if (formatos.indexOf(codigos[i].format) !== -1 && codigos[i].rawValue && aceitar(codigos[i])) {
                             concluir({ valor: codigos[i].rawValue, formato: codigos[i].format });
                             return;
                         }
@@ -438,7 +493,7 @@
      * A câmera é liberada quando a aba fica oculta e reaberta quando volta;
      * parar() libera de vez.
      *
-     *   const c = LeitorCodigoBarras.continuo({ video, formatos, aoDetectar, aoErro });
+     *   const c = LeitorCodigoBarras.continuo({ video, formatos, aoDetectar, aoErro, validar });
      *   c.pausar(); c.retomar(); c.parar();
      */
     function continuo(opcoes) {
@@ -447,6 +502,7 @@
         var formatos = (opcoes.formatos && opcoes.formatos.length) ? opcoes.formatos.slice() : FORMATOS_PADRAO.slice();
         var aoDetectar = opcoes.aoDetectar || function () {};
         var aoErro = opcoes.aoErro || function () {};
+        var aceitar = filtroDeLeituras(opcoes.validar);
         if (!(video instanceof global.HTMLVideoElement)) {
             throw new TypeError('LeitorCodigoBarras.continuo: "video" deve ser um elemento <video>.');
         }
@@ -507,7 +563,9 @@
             if (pausado || video.readyState < 2 || !video.videoWidth) { agendar(); return; }
             detectarQuadro(detector, video, quadros++).then(function (codigos) {
                 if (parado || pausado) { agendar(); return; }
-                var validos = codigos.filter(function (c) { return c.rawValue && formatos.indexOf(c.format) !== -1; });
+                var validos = codigos.filter(function (c) {
+                    return c.rawValue && formatos.indexOf(c.format) !== -1 && aceitar(c);
+                });
                 validos.sort(function (a, b) { return prioridade(a.format) - prioridade(b.format); });
                 for (var i = 0; i < validos.length && !pausado; i++) {
                     if (aoDetectar({ valor: validos[i].rawValue, formato: validos[i].format }) === true) break;
@@ -551,9 +609,8 @@
      */
     function descreverLido(valor) {
         var texto = String(valor == null ? '' : valor).trim();
-        var digitos = /^[\d.\-\s]+$/.test(texto) ? texto.replace(/\D/g, '').replace(/^0+(?=\d{11}$)/, '') : '';
-        if (digitos.length >= 8 && digitos.length <= 11) {
-            var cpf = ('00000000000' + digitos).slice(-11);
+        var cpf = digitosCpf(texto);
+        if (cpf) {
             return 'CPF lido: ' + cpf.slice(0, 3) + '.' + cpf.slice(3, 6) + '.' + cpf.slice(6, 9) + '-' + cpf.slice(9);
         }
         return 'código lido: ' + (texto.length > 40 ? texto.slice(0, 40) + '…' : texto);
@@ -562,6 +619,8 @@
     global.LeitorCodigoBarras = Object.freeze({
         ler: ler,
         descreverLido: descreverLido,
+        cpfValido: cpfValido,
+        cpfOuQr: cpfOuQr,
         continuo: continuo,
         ERROS: ERROS,
         FORMATOS_PADRAO: Object.freeze(FORMATOS_PADRAO.slice()),
