@@ -70,6 +70,7 @@
 
     function voltarAProcurar() {
         clearTimeout(prazoVinculo);
+        modoConfirmacao(false);
         if (botaoManual) botaoManual.hidden = true;
         estado = 'procurando';
         codigoPendente = null;
@@ -84,8 +85,19 @@
         voltarAProcurar();
     }
 
+    // Com o aluno identificado a câmera sai da tela e o formulário pede a
+    // confirmação (tipo + Enviar Registro); volta quando a tela fica livre.
+    function modoConfirmacao(ligado) {
+        document.body.classList.toggle('ponto-confirmando', ligado);
+        if (ligado) {
+            var form = document.getElementById('formulario-registro');
+            if (form && form.scrollIntoView) form.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
+    }
+
     function identificado(dados) {
         clearTimeout(prazoVinculo);
+        modoConfirmacao(true);
         if (botaoManual) botaoManual.hidden = true;
         estado = 'identificado';
         codigoPendente = null;

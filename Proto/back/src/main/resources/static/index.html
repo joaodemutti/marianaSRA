@@ -68,14 +68,17 @@
                     </div>
                     <!-- Modo ao vivo (?modo=ao-vivo): câmera sempre ligada, lê QR Code e código de barras ao mesmo tempo -->
                     <div id="ao-vivo" class="ao-vivo" hidden>
+                        <a id="link-voltar-botoes" class="ao-vivo__voltar" href="/">&larr; Voltar aos botões de leitura (QR Code e código de barras)</a>
                         <div class="ao-vivo__camera">
                             <video id="ao-vivo-video" class="ao-vivo__video" playsinline muted></video>
                             <div class="ao-vivo__mira" aria-hidden="true"></div>
-                            <span class="ao-vivo__selo" aria-hidden="true">● Ao vivo</span>
+                            <span class="ao-vivo__selo" aria-hidden="true">● Lendo</span>
                         </div>
                         <p id="ao-vivo-status" class="ao-vivo__status" role="status" aria-live="polite">Abrindo a câmera...</p>
                         <button type="button" id="ao-vivo-manual" class="modal-leitor__link ao-vivo__manual" hidden>Código de barras não lê? Vincular digitando o CPF (administração)</button>
                     </div>
+                    <!-- Leitura automática: com o aluno identificado, a câmera some e a tela pede a confirmação -->
+                    <p class="confirmar-titulo" role="heading" aria-level="2">Confirme o registro: escolha o tipo e toque em <strong>Enviar Registro</strong>.</p>
                     <p id="aluno-identificado" class="aluno-identificado" hidden>
                         Aluno: <strong id="aluno-nome"></strong>
                     </p>
@@ -95,8 +98,8 @@
                 </div>
                 <div id="feedback-registro" class="feedback" role="status" aria-live="polite" hidden></div>
                 <p class="link-modo">
-                    <a id="link-modo-ao-vivo" href="/?modo=ao-vivo">Modo ao vivo: câmera sempre ligada</a>
-                    <a id="link-modo-botoes" href="/" hidden>Usar os botões de leitura</a>
+                    <a id="link-modo-ao-vivo" href="/?modo=ao-vivo">Leitura automática: câmera sempre ligada</a>
+                    <a id="link-modo-botoes" href="/" hidden>Voltar aos botões de leitura (QR Code e código de barras)</a>
                 </p>
             </form>
         </div>
