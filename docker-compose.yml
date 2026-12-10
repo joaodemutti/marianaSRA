@@ -1,0 +1,57 @@
+# Deploy numa VM própria (ex.: Oracle Cloud): app + Caddy (HTTPS automático
+# com Let's Encrypt). Passo a passo em docs/deploy-vm.md.
+#
+#   cp .env.exemplo .env          # e preencha
+#   docker compose up -d --build  # banco no Neon (padrão)
+#
+# Banco Postgres na própria VM, em vez do Neon: COMPOSE_PROFILES=banco-local no .env.
+name: mariana
+
+services:
+  app:
+    build:
+      context: ./Proto/back
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+      SPRING_H2_CONSOLE_ENABLED: "false"
+    # O heap do Java usa 70% disso (ver Dockerfile). VM de 1 GB: use 600m.
+    mem_limit: ${APP_MEMORIA:-1g}
+    expose:
+      - "8080"
+
+  # Única porta aberta para a internet: recebe HTTPS e repassa para o app.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMINIO: ${DOMINIO:?defina DOMINIO no .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_dados:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  # Opcional (COMPOSE_PROFILES=banco-local no .env). No .env também:
+  # SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/mariana
+  db:
+    image: postgres:17
+    profiles: ["banco-local"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mariana
+      POSTGRES_USER: ${SPRING_DATASOURCE_USERNAME:-mariana}
+      POSTGRES_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-}
+    volumes:
+      - banco:/var/lib/postgresql/data
+
+volumes:
+  caddy_dados:
+  caddy_config:
+  banco:

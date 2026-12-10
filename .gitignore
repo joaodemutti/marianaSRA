@@ -19,3 +19,6 @@ data/
 # OS generated files
 .DS_Store
 Thumbs.db
+
+# Segredos do deploy na VM (modelo em .env.exemplo)
+.env

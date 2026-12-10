@@ -70,7 +70,7 @@ O sistema adota estritamente os padrões visuais da marca SENAI na sua interface
 | **Acessibilidade por Voz** | Web Speech API (`SpeechRecognition` e `SpeechSynthesis`) |
 | **Backend** | Java 21, Spring Boot 4, Spring Data JPA, Apache POI |
 | **Banco de Dados** | PostgreSQL (Neon) em produção; MySQL ou H2 localmente |
-| **Hospedagem** | Render (Docker), deploy automático a partir da `main` |
+| **Hospedagem** | Render (Docker), deploy automático a partir da `main`; ou VM própria com Docker Compose + Caddy (HTTPS), veja [docs/deploy-vm.md](docs/deploy-vm.md) |
 
 ---
 

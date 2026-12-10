@@ -1,0 +1,54 @@
+# Atualiza a VM a cada push na main (ou pelo botão "Run workflow").
+# Precisa dos segredos do repositório (Settings > Secrets and variables > Actions):
+#   VM_HOST        IP ou domínio da VM
+#   VM_USUARIO     usuário SSH (Oracle Ubuntu: ubuntu)
+#   VM_CHAVE_SSH   chave privada SSH com acesso à VM
+#   VM_PASTA       (opcional) pasta do projeto na VM; padrão: marianaSRA
+# Sem VM_HOST o workflow só avisa e termina sem erro.
+name: Deploy na VM
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Proto/back/**"
+      - "docker-compose.yml"
+      - "deploy/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vm
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Conferir se a VM está configurada
+        id: cfg
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          if [ -z "$VM_HOST" ]; then
+            echo "::notice::Segredo VM_HOST não definido; deploy na VM ignorado."
+            echo "pular=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Atualizar e reiniciar na VM
+        if: steps.cfg.outputs.pular != 'true'
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USUARIO: ${{ secrets.VM_USUARIO }}
+          VM_CHAVE_SSH: ${{ secrets.VM_CHAVE_SSH }}
+          VM_PASTA: ${{ secrets.VM_PASTA }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VM_CHAVE_SSH" > ~/.ssh/vm
+          chmod 600 ~/.ssh/vm
+          ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/vm "$VM_USUARIO@$VM_HOST" \
+            "cd '${VM_PASTA:-marianaSRA}' && git pull --ff-only && docker compose up -d --build && docker image prune -f"

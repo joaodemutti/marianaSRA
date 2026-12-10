@@ -1,0 +1,7 @@
+# HTTPS automático (Let's Encrypt) para o domínio do .env (ex.: mariana.duckdns.org).
+# A câmera da tela de ponto só abre em HTTPS. O Caddy avisa o app que a conexão
+# é segura (X-Forwarded-Proto) e passa o IP real do aluno (X-Forwarded-For).
+{$DOMINIO} {
+	encode zstd gzip
+	reverse_proxy app:8080
+}
