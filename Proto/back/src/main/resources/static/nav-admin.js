@@ -1,5 +1,6 @@
 const ADMIN_NAV_ITEMS = [
     { href: "index.html", label: "Novo registro" },
+    { href: "painel.html", label: "Painel" },
     { href: "relatorio.html", label: "Relatório" },
     { href: "importacao.html", label: "Importar Alunos" },
     { href: "backup.html", label: "Backup" },

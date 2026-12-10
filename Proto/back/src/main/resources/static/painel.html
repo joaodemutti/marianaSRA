@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Registros</title>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" href="/favicon.png" type="image/png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#e30613">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>Painel de Registros</h1>
+        <nav class="admin-nav" aria-label="Navegação administrativa" data-admin-nav></nav>
+    </header>
+
+    <main class="container relatorio-container">
+        <section class="relatorio-card painel" id="painel" aria-busy="true">
+            <div class="relatorio-topo">
+                <div>
+                    <p class="eyebrow">Área administrativa</p>
+                    <h2>Painel de registros</h2>
+                    <p class="relatorio-ajuda" id="painel-fonte" aria-live="polite">Carregando registros...</p>
+                </div>
+                <div class="painel-topo-acoes">
+                    <button type="button" id="btn-atualizar" class="btn-secundario">Atualizar dados</button>
+                    <button type="button" id="btn-exportar" class="btn-submit">Exportar CSV</button>
+                </div>
+            </div>
+
+            <!-- Planilhas de backup: lidas pelo servidor só para esta análise; nada é importado -->
+            <details class="painel-planilhas" id="painel-planilhas">
+                <summary>Analisar também planilhas de backup (períodos que já saíram da nuvem)</summary>
+                <form id="form-planilha" class="painel-planilhas__form">
+                    <div class="input-group">
+                        <label for="planilha-arquivo">Planilha de backup (.xlsx)</label>
+                        <input type="file" id="planilha-arquivo" accept=".xlsx,.xls" required>
+                    </div>
+                    <div class="input-group">
+                        <label for="planilha-senha">Senha da planilha (deixe em branco para usar a senha dos backups)</label>
+                        <input type="password" id="planilha-senha" autocomplete="off">
+                    </div>
+                    <button type="submit" id="btn-planilha" class="btn-secundario">Adicionar à análise</button>
+                    <p class="relatorio-ajuda">A planilha é só lida para este painel: nada é importado nem gravado, e some ao fechar a página.</p>
+                    <p id="planilha-feedback" class="feedback" role="status" hidden></p>
+                </form>
+            </details>
+            <ul id="lista-planilhas" class="painel-chips" aria-label="Planilhas na análise"></ul>
+
+            <!-- Filtros: uma linha acima de tudo o que eles afetam -->
+            <form class="filtro-aluno painel-filtros" id="painel-filtros" aria-label="Filtros do painel">
+                <div class="input-group">
+                    <label for="filtro-periodo">Período</label>
+                    <select id="filtro-periodo" class="seletor-aluno">
+                        <option value="hoje">Hoje</option>
+                        <option value="7">Últimos 7 dias</option>
+                        <option value="30" selected>Últimos 30 dias</option>
+                        <option value="90">Últimos 90 dias</option>
+                        <option value="mes">Este mês</option>
+                        <option value="mes-anterior">Mês anterior</option>
+                        <option value="tudo">Todo o período</option>
+                        <option value="personalizado">Personalizado...</option>
+                    </select>
+                </div>
+                <div class="input-group painel-filtros__data" id="grupo-de" hidden>
+                    <label for="filtro-de">De</label>
+                    <input type="date" id="filtro-de">
+                </div>
+                <div class="input-group painel-filtros__data" id="grupo-ate" hidden>
+                    <label for="filtro-ate">Até</label>
+                    <input type="date" id="filtro-ate">
+                </div>
+                <div class="input-group">
+                    <label for="filtro-tipo">Tipo</label>
+                    <select id="filtro-tipo" class="seletor-aluno">
+                        <option value="">Todos</option>
+                        <option value="Atraso">Atraso</option>
+                        <option value="Saída Adiantada">Saída adiantada</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label for="filtro-curso">Curso</label>
+                    <select id="filtro-curso" class="seletor-aluno">
+                        <option value="">Todos</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label for="filtro-turma">Turma</label>
+                    <select id="filtro-turma" class="seletor-aluno">
+                        <option value="">Todas</option>
+                    </select>
+                </div>
+            </form>
+            <div class="painel-chips painel-chips--filtros" id="painel-chips" aria-live="polite"></div>
+
+            <div class="painel-conteudo" id="painel-conteudo">
+                <div class="resumo resumo--cinco painel-kpis" id="painel-kpis" aria-live="polite"></div>
+
+                <section class="painel-destaques" aria-labelledby="titulo-destaques">
+                    <h3 id="titulo-destaques">Destaques do período</h3>
+                    <ul id="painel-destaques"></ul>
+                </section>
+
+                <div class="painel-grade">
+                    <article class="painel-bloco painel-bloco--largo" data-bloco="dias" aria-labelledby="titulo-dias">
+                        <div class="painel-bloco__topo">
+                            <div>
+                                <h3 id="titulo-dias">Registros por dia</h3>
+                                <p class="painel-bloco__ajuda" id="ajuda-dias"></p>
+                            </div>
+                            <div class="painel-bloco__acoes" data-legenda></div>
+                        </div>
+                        <div class="painel-bloco__grafico" data-grafico></div>
+                        <div class="painel-bloco__tabela" data-tabela hidden></div>
+                    </article>
+
+                    <article class="painel-bloco" data-bloco="alunos" aria-labelledby="titulo-alunos">
+                        <div class="painel-bloco__topo">
+                            <div>
+                                <h3 id="titulo-alunos">Alunos com mais registros</h3>
+                                <p class="painel-bloco__ajuda">Os 10 primeiros; clique para ver só o aluno.</p>
+                            </div>
+                            <div class="painel-bloco__acoes" data-legenda></div>
+                        </div>
+                        <div class="painel-bloco__grafico" data-grafico></div>
+                        <div class="painel-bloco__tabela" data-tabela hidden></div>
+                    </article>
+
+                    <article class="painel-bloco" data-bloco="turmas" aria-labelledby="titulo-turmas">
+                        <div class="painel-bloco__topo">
+                            <div>
+                                <h3 id="titulo-turmas">Registros por turma</h3>
+                                <p class="painel-bloco__ajuda">Clique numa turma para filtrar o painel.</p>
+                            </div>
+                            <div class="painel-bloco__acoes" data-legenda></div>
+                        </div>
+                        <div class="painel-bloco__grafico" data-grafico></div>
+                        <div class="painel-bloco__tabela" data-tabela hidden></div>
+                    </article>
+
+                    <article class="painel-bloco" data-bloco="horas" aria-labelledby="titulo-horas">
+                        <div class="painel-bloco__topo">
+                            <div>
+                                <h3 id="titulo-horas">Registros por hora do dia</h3>
+                                <p class="painel-bloco__ajuda">Horário em que o ponto foi registrado.</p>
+                            </div>
+                            <div class="painel-bloco__acoes" data-legenda></div>
+                        </div>
+                        <div class="painel-bloco__grafico" data-grafico></div>
+                        <div class="painel-bloco__tabela" data-tabela hidden></div>
+                    </article>
+
+                    <article class="painel-bloco" data-bloco="semana" aria-labelledby="titulo-semana">
+                        <div class="painel-bloco__topo">
+                            <div>
+                                <h3 id="titulo-semana">Registros por dia da semana</h3>
+                                <p class="painel-bloco__ajuda">Soma de todas as semanas do período.</p>
+                            </div>
+                            <div class="painel-bloco__acoes" data-legenda></div>
+                        </div>
+                        <div class="painel-bloco__grafico" data-grafico></div>
+                        <div class="painel-bloco__tabela" data-tabela hidden></div>
+                    </article>
+
+                    <article class="painel-bloco painel-bloco--dois-tercos" data-bloco="calor" aria-labelledby="titulo-calor">
+                        <div class="painel-bloco__topo">
+                            <div>
+                                <h3 id="titulo-calor">Registros por dia da semana e hora</h3>
+                                <p class="painel-bloco__ajuda">Quanto mais escuro, mais registros. Clique numa célula para filtrar.</p>
+                            </div>
+                            <div class="painel-bloco__acoes" data-legenda></div>
+                        </div>
+                        <div class="painel-bloco__grafico" data-grafico></div>
+                        <div class="painel-bloco__tabela" data-tabela hidden></div>
+                    </article>
+
+                    <article class="painel-bloco painel-bloco--terco" data-bloco="uso" aria-labelledby="titulo-uso">
+                        <div class="painel-bloco__topo">
+                            <div>
+                                <h3 id="titulo-uso">Como os registros foram feitos</h3>
+                                <p class="painel-bloco__ajuda">Origem dos registros do período e carteirinhas vinculadas.</p>
+                            </div>
+                            <div class="painel-bloco__acoes" data-legenda></div>
+                        </div>
+                        <div class="painel-bloco__grafico" data-grafico></div>
+                        <div class="painel-bloco__tabela" data-tabela hidden></div>
+                    </article>
+                </div>
+
+                <section class="painel-registros" aria-labelledby="titulo-registros">
+                    <div class="painel-bloco__topo">
+                        <div>
+                            <h3 id="titulo-registros">Registros</h3>
+                            <p class="painel-bloco__ajuda" id="contagem-registros"></p>
+                        </div>
+                    </div>
+                    <div class="tabela-wrapper">
+                        <table class="tabela-compacta">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Data</th>
+                                    <th scope="col">Horário</th>
+                                    <th scope="col">Aluno</th>
+                                    <th scope="col">Matrícula</th>
+                                    <th scope="col">Turma</th>
+                                    <th scope="col">Curso</th>
+                                    <th scope="col">Tipo</th>
+                                    <th scope="col">Origem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="lista-registros"></tbody>
+                        </table>
+                    </div>
+                    <p id="registros-vazio" class="estado-vazio" hidden>Nenhum registro para os filtros escolhidos.</p>
+                    <button type="button" id="btn-mais-registros" class="btn-secundario painel-mais" hidden>Mostrar mais registros</button>
+                </section>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Senai. Todos os direitos reservados.</p>
+    </footer>
+    <script src="config.js"></script>
+    <script src="nav-admin.js"></script>
+    <script src="painel-graficos.js"></script>
+    <script src="painel.js"></script>
+</body>
+</html>

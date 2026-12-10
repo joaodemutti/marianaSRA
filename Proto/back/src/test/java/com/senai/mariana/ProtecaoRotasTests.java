@@ -75,6 +75,13 @@ class ProtecaoRotasTests {
         assertTrue(relatorio.headers().firstValue("Location").orElse("").endsWith("/login.html?voltar=%2Frelatorio.html"));
         assertEquals(302, get("/importacao.html", null).statusCode());
         assertEquals(302, get("/relatorio.js", null).statusCode());
+        // Painel: página, scripts e a leitura de planilhas só com sessão
+        HttpResponse<String> painel = get("/painel.html", null);
+        assertEquals(302, painel.statusCode());
+        assertTrue(painel.headers().firstValue("Location").orElse("").endsWith("/login.html?voltar=%2Fpainel.html"));
+        assertEquals(302, get("/painel.js", null).statusCode());
+        assertEquals(302, get("/painel-graficos.js", null).statusCode());
+        assertEquals(401, post("/api/painel/planilha", "{}", null).statusCode());
 
         // Login errado não abre
         assertEquals(401, post("/api/auth/login", "{\"senha\":\"errada-errada\",\"codigo\":\"123456\"}", null).statusCode());
@@ -96,6 +103,10 @@ class ProtecaoRotasTests {
         HttpResponse<String> relatorioLogado = get("/relatorio.html", cookie);
         assertEquals(200, relatorioLogado.statusCode());
         assertEquals("no-store", relatorioLogado.headers().firstValue("Cache-Control").orElse(""));
+        HttpResponse<String> painelLogado = get("/painel.html", cookie);
+        assertEquals(200, painelLogado.statusCode());
+        assertEquals("no-store", painelLogado.headers().firstValue("Cache-Control").orElse(""));
+        assertTrue(painelLogado.body().contains("painel-graficos.js"));
         assertTrue(get("/api/auth/sessao", cookie).body().contains("\"autenticado\":true"));
 
         // Cookie adulterado não serve

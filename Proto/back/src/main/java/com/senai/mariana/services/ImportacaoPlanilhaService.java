@@ -267,18 +267,7 @@ public class ImportacaoPlanilhaService {
      */
     private int[] importarRegistros(List<List<String>> linhas, List<Map<String, Object>> erros) {
         if (linhas.isEmpty()) return new int[]{0, 0};
-        Map<String, Integer> indices = new HashMap<>();
-        List<String> cabecalho = linhas.get(0);
-        for (int i = 0; i < cabecalho.size(); i++) {
-            switch (normalizarTexto(cabecalho.get(i))) {
-                case "no de matricula", "n de matricula", "numero de matricula", "matricula" -> indices.putIfAbsent("matricula", i);
-                case "data" -> indices.putIfAbsent("data", i);
-                case "horario", "hora" -> indices.putIfAbsent("horario", i);
-                case "tipo" -> indices.putIfAbsent("tipo", i);
-                case "origem" -> indices.putIfAbsent("origem", i);
-                default -> { }
-            }
-        }
+        Map<String, Integer> indices = mapearCabecalhoRegistros(linhas.get(0));
         if (!indices.keySet().containsAll(List.of("matricula", "data", "horario", "tipo"))) {
             erros.add(criarErro(1, "Aba Registros: colunas obrigatórias ausentes (Nº de Matrícula, Data, Horário, Tipo). Registros não importados."));
             return new int[]{0, 0};
@@ -307,8 +296,7 @@ public class ImportacaoPlanilhaService {
                 erros.add(criarErro(numeroLinha, "Aba Registros: data ou horário inválido."));
                 continue;
             }
-            String tipo = normalizarTexto(tipoTexto).contains("saida") || normalizarTexto(tipoTexto).contains("adiantad")
-                    ? "Saída Adiantada" : "Atraso";
+            String tipo = tipoDoTexto(tipoTexto);
             if (registroRepository.existsByAlunoIdAndDataRegistroAndHorarioRegistroAndTipo(
                     aluno.get().getId(), data, horario, tipo)) {
                 existentes++;
@@ -319,11 +307,114 @@ public class ImportacaoPlanilhaService {
             registro.setDataRegistro(data);
             registro.setHorarioRegistro(horario);
             registro.setTipo(tipo);
-            registro.setOrigemRegistro("voz".equals(normalizarTexto(valorColuna(linha, indices.get("origem")))) ? "Voz" : "Manual");
+            registro.setOrigemRegistro(origemDoTexto(valorColuna(linha, indices.get("origem"))));
             registroRepository.save(registro);
             inseridos++;
         }
         return new int[]{inseridos, existentes};
+    }
+
+    private Map<String, Integer> mapearCabecalhoRegistros(List<String> cabecalho) {
+        Map<String, Integer> indices = new HashMap<>();
+        for (int i = 0; i < cabecalho.size(); i++) {
+            switch (normalizarTexto(cabecalho.get(i))) {
+                case "no de matricula", "n de matricula", "numero de matricula", "matricula" -> indices.putIfAbsent("matricula", i);
+                case "nome", "aluno" -> indices.putIfAbsent("nome", i);
+                case "data" -> indices.putIfAbsent("data", i);
+                case "horario", "hora" -> indices.putIfAbsent("horario", i);
+                case "tipo" -> indices.putIfAbsent("tipo", i);
+                case "origem" -> indices.putIfAbsent("origem", i);
+                default -> { }
+            }
+        }
+        return indices;
+    }
+
+    private String tipoDoTexto(String texto) {
+        String t = normalizarTexto(texto);
+        return t.contains("saida") || t.contains("adiantad") ? "Saída Adiantada" : "Atraso";
+    }
+
+    private String origemDoTexto(String texto) {
+        return "voz".equals(normalizarTexto(texto)) ? "Voz" : "Manual";
+    }
+
+    /**
+     * Lê um arquivo de backup do sistema só para análise (painel): devolve os
+     * alunos (sem CPF) e os registros da planilha, sem gravar nada no banco.
+     * Arquivo protegido: senha informada ou, sem ela, a senha dos backups.
+     */
+    public Map<String, Object> lerParaAnalise(MultipartFile arquivo, String senhaArquivo) throws IOException {
+        if (arquivo == null || arquivo.isEmpty()) {
+            throw new IllegalArgumentException("Nenhum arquivo foi enviado.");
+        }
+        String nomeArquivo = Optional.ofNullable(arquivo.getOriginalFilename()).orElse("");
+        if (nomeArquivo.toLowerCase(Locale.ROOT).endsWith(".csv")) {
+            throw new IllegalArgumentException("Use a planilha de backup do sistema (.xlsx), que tem a aba Registros.");
+        }
+        Planilha planilha = lerExcel(arquivo.getBytes(), senhaArquivo);
+        if (planilha.registros() == null || planilha.registros().isEmpty()) {
+            throw new IllegalArgumentException("A planilha não tem a aba Registros. Use um arquivo gerado em Backup.");
+        }
+        Map<String, Integer> indicesRegistros = mapearCabecalhoRegistros(planilha.registros().get(0));
+        if (!indicesRegistros.keySet().containsAll(List.of("matricula", "data", "horario", "tipo"))) {
+            throw new IllegalArgumentException("Aba Registros sem as colunas Nº de Matrícula, Data, Horário e Tipo.");
+        }
+
+        // Alunos da planilha, pela matrícula (o CPF não sai daqui).
+        Map<String, Map<String, Object>> alunos = new LinkedHashMap<>();
+        List<List<String>> linhasAlunos = planilha.alunos();
+        if (!linhasAlunos.isEmpty()) {
+            Map<String, Integer> indices = mapearCabecalho(linhasAlunos.get(0));
+            for (int i = 1; i < linhasAlunos.size(); i++) {
+                List<String> linha = linhasAlunos.get(i);
+                String matricula = valorColuna(linha, indices.get("matricula"));
+                if (matricula.isEmpty() || alunos.containsKey(matricula)) continue;
+                Map<String, Object> aluno = new LinkedHashMap<>();
+                aluno.put("matricula", matricula);
+                aluno.put("nome", valorColuna(linha, indices.get("nome")));
+                aluno.put("turma", valorColuna(linha, indices.get("turma")));
+                aluno.put("curso", valorColuna(linha, indices.get("curso")));
+                aluno.put("tipoCurso", valorColuna(linha, indices.get("tipoCurso")));
+                alunos.put(matricula, aluno);
+            }
+        }
+
+        List<Map<String, Object>> registros = new ArrayList<>();
+        int ignorados = 0;
+        List<List<String>> linhas = planilha.registros();
+        for (int i = 1; i < linhas.size(); i++) {
+            List<String> linha = linhas.get(i);
+            String matricula = valorColuna(linha, indicesRegistros.get("matricula"));
+            String dataTexto = valorColuna(linha, indicesRegistros.get("data"));
+            String horarioTexto = valorColuna(linha, indicesRegistros.get("horario"));
+            if (matricula.isEmpty() && dataTexto.isEmpty() && horarioTexto.isEmpty()) continue;
+            LocalDate data = parsearData(dataTexto);
+            LocalTime horario = parsearHorario(horarioTexto);
+            if (matricula.isEmpty() || data == null || horario == null) {
+                ignorados++;
+                continue;
+            }
+            Map<String, Object> aluno = alunos.get(matricula);
+            Map<String, Object> registro = new LinkedHashMap<>();
+            registro.put("matricula", matricula);
+            registro.put("nome", aluno != null ? aluno.get("nome") : valorColuna(linha, indicesRegistros.get("nome")));
+            registro.put("turma", aluno != null ? aluno.get("turma") : "");
+            registro.put("curso", aluno != null ? aluno.get("curso") : "");
+            registro.put("tipoCurso", aluno != null ? aluno.get("tipoCurso") : "");
+            registro.put("tipo", tipoDoTexto(valorColuna(linha, indicesRegistros.get("tipo"))));
+            registro.put("data", data.toString());
+            registro.put("horario", horario.format(DateTimeFormatter.ofPattern("HH:mm")));
+            registro.put("origemRegistro", origemDoTexto(valorColuna(linha, indicesRegistros.get("origem"))));
+            registros.add(registro);
+        }
+
+        Map<String, Object> resposta = new LinkedHashMap<>();
+        resposta.put("arquivo", nomeArquivo);
+        resposta.put("alunos", new ArrayList<>(alunos.values()));
+        resposta.put("registros", registros);
+        resposta.put("linhasIgnoradas", ignorados);
+        return resposta;
     }
 
     private static LocalDate parsearData(String texto) {
